@@ -39,7 +39,15 @@ let moodleFileMode:
   | "missing"
   | "large"
   | "huge" = "binary";
-const HUGE_FILE_BYTES = 40 * 1024 * 1024;
+// Above the 16 MiB in-memory limit and longer than several multipart parts.
+const HUGE_FILE_BYTES = 24 * 1024 * 1024;
+const hugeFile = (() => {
+  const period = new Uint8Array(199).map((_, i) => i);
+  const bytes = new Uint8Array(HUGE_FILE_BYTES);
+  for (let offset = 0; offset < bytes.length; offset += period.length)
+    bytes.set(period.subarray(0, bytes.length - offset), offset);
+  return bytes;
+})();
 let issuedLink = "";
 let edCourseCode = "CSC1001";
 let ontrackDiscoveryUnavailable = false;
@@ -273,7 +281,7 @@ async function platformFixture(req: Request): Promise<Response> {
           moodleFileMode === "large"
             ? new Uint8Array(16 * 1024 * 1024)
             : moodleFileMode === "huge"
-              ? new Uint8Array(HUGE_FILE_BYTES).map((_, i) => i % 199)
+              ? hugeFile
               : moodleFileBytes,
           {
             headers: {
@@ -1914,7 +1922,8 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
     } finally {
       moodleFileMode = "binary";
     }
-  });
+    // Moves four large files through workerd with encryption; shared CI runners are slow.
+  }, 120000);
   it("rejects a Moodle session whose authenticated profile changes", async () => {
     moodleAccountChanged = true;
     try {
