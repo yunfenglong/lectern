@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { deliverFiles } from "../src/files/delivery.ts";
+import { clientFamily, deliveryProfile } from "../src/files/clients.ts";
 import { extractText } from "../src/files/extract.ts";
 import {
   BUFFER_MAX_BYTES,
@@ -277,5 +278,39 @@ describe("temporary file store", () => {
     ).rejects.toMatchObject({ code: "FILE_CONTAINS_CREDENTIALS" });
     expect(bucket.aborted).toBe(1);
     expect(bucket.objects.size).toBe(0);
+  });
+});
+
+describe("client delivery profiles", () => {
+  it("identifies client families from redirect URIs, metadata URLs and names", () => {
+    expect(clientFamily({ redirect_uri: "https://claude.ai/api/mcp/auth_callback" })).toBe("claude");
+    expect(clientFamily({ redirect_uri: "http://localhost:3118/callback", client_name: "Claude Code" })).toBe("claude");
+    expect(clientFamily({ redirect_uri: "https://chatgpt.com/connector_platform_oauth_redirect" })).toBe("chatgpt");
+    expect(clientFamily({ redirect_uri: "http://127.0.0.1:33418", client_name: "Visual Studio Code" })).toBe("vscode");
+    expect(clientFamily({ redirect_uri: "cursor://anysphere.cursor-retrieval/oauth/callback" })).toBe("cursor");
+    expect(clientFamily({ client_id: "https://evil.example/claude.json", client_name: "Some client" })).toBe("other");
+    expect(clientFamily({ redirect_uri: "https://claude.ai.evil.example/cb" })).toBe("other");
+  });
+  it("keeps text first for ChatGPT and links binaries only when a store exists", async () => {
+    const chatgpt = deliveryProfile("chatgpt");
+    const files = async () => ({
+      notes: await file(enc("# Notes"), "notes.md", "text/markdown"),
+      small: await file(new Uint8Array([1, 2, 3]), "small.bin"),
+    });
+    const linked = await deliverFiles(await files(), { store: store(), profile: chatgpt });
+    const meta = linked.metadata as any;
+    expect(meta.notes.text.text).toBe("# Notes");
+    expect(meta.notes.delivery).toBe("link");
+    expect(meta.small.delivery).toBe("link");
+    expect(linked.content.every((c) => c.type === "resource_link")).toBe(true);
+    // Without a store the original stays reachable as an embedded resource.
+    const embedded = await deliverFiles(await files(), { profile: chatgpt });
+    expect((embedded.metadata as any).small.delivery).toBe("embedded");
+    // An explicit mode overrides the profile; Claude keeps embedded text resources.
+    const inline = await deliverFiles(await files(), { store: store(), profile: chatgpt, mode: "inline" });
+    expect(inline.content.map((c) => c.type)).toEqual(["resource", "resource"]);
+    const claude = await deliverFiles(await files(), { store: store(), profile: deliveryProfile("claude") });
+    expect((claude.metadata as any).notes.delivery).toBe("embedded_text");
+    expect((claude.metadata as any).small.delivery).toBe("embedded");
   });
 });

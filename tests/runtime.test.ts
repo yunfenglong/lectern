@@ -1599,8 +1599,10 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
     expect(results.ed_read_thread.structuredContent.markdown).toContain(
       "Thread body",
     );
+    // The fixture client registers a chatgpt.com redirect: auto delivery links binaries.
+    expect(results.ed_file.structuredContent.file.delivery).toBe("link");
     expect(
-      results.ed_file.content.filter((v: any) => v.type === "resource"),
+      results.ed_file.content.filter((v: any) => v.type === "resource_link"),
     ).toHaveLength(1);
     for (const kind of [
       "forum_catchup",
@@ -1640,6 +1642,7 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
         unit: unit.key,
         activity_id: 10,
         file_index: 1,
+        delivery: "inline",
       })
     ).result;
     expect(single.isError, JSON.stringify(single)).not.toBe(true);
@@ -1656,8 +1659,19 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
     ).result;
     expect(batch.isError, JSON.stringify(batch)).not.toBe(true);
     expect(batch.structuredContent.errors).toEqual([]);
+    // ChatGPT-profile clients get binaries as links; an explicit mode still embeds them.
     expect(
-      batch.content.filter((v: any) => v.type === "resource"),
+      batch.content.filter((v: any) => v.type === "resource_link"),
+    ).toHaveLength(3);
+    const inline = (
+      await call(a, "moodle_download", {
+        unit: unit.key,
+        activity_id: 10,
+        delivery: "inline",
+      })
+    ).result;
+    expect(
+      inline.content.filter((v: any) => v.type === "resource"),
     ).toHaveLength(3);
   });
   it("exercises every Moodle read tool with the real parser and read-only AJAX", async () => {
@@ -1745,6 +1759,7 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
           unit: unit.key,
           activity_id: 10,
           file_index: 1,
+          delivery: "inline",
         })
       ).result;
       expect(single.isError, JSON.stringify(single.structuredContent)).not.toBe(
@@ -1764,7 +1779,11 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
         moodleFileMode = mode;
         for (const name of ["moodle_file", "moodle_download", "moodle_sync"]) {
           const result = (
-            await call(a, name, { unit: unit.key, activity_id: 10 })
+            await call(a, name, {
+              unit: unit.key,
+              activity_id: 10,
+              ...(name === "moodle_sync" ? {} : { delivery: "inline" }),
+            })
           ).result;
           expect(
             result.isError,

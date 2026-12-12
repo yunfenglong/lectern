@@ -20,6 +20,7 @@ import { OutputBoundary } from "../security/output.ts";
 import { deliverFiles, type DeliveryMode } from "../files/delivery.ts";
 import { fileScope } from "../files/scope.ts";
 import type { FileStore } from "../files/store.ts";
+import { deliveryProfile, type ClientFamily } from "../files/clients.ts";
 import { registerFileResources } from "./resources/files.ts";
 import { registerReadTools } from "../capabilities/index.ts";
 import { registerEdView } from "./views/ed/index.ts";
@@ -44,7 +45,9 @@ export function createServer(
   scopes: readonly string[] = [READ_SCOPE],
   writeOwner?: WriteOwner,
   files?: FileStore,
+  client: ClientFamily = "other",
 ) {
+  const profile = deliveryProfile(client);
   const output = account?.output ?? new OutputBoundary();
   const server = new McpServer(
     { name: "learning-mcp-suite", version: "0.4.0-beta.1" },
@@ -118,6 +121,7 @@ export function createServer(
             extract: "text_page" in schema,
             textPage: input.text_page,
             store,
+            profile,
           });
           const value = output.redact(delivered.metadata);
           const structuredContent =
@@ -308,6 +312,7 @@ export async function handleMcp(
   scopes?: readonly string[],
   writeOwner?: WriteOwner,
   files?: FileStore,
+  client?: ClientFamily,
 ) {
   // Only tools/list responses are rewritten; never parse responses carrying file bytes.
   const listsTools = await request
@@ -326,6 +331,7 @@ export async function handleMcp(
     scopes,
     writeOwner,
     files,
+    client,
   );
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

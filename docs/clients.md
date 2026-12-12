@@ -21,6 +21,8 @@ Use the same MCP URL with any client supporting the service's OAuth flow. The su
 
 File tools always put a structured entry and any extracted text in the first text content, so every client can use the result. Richer content is added when available: `image` content for small images, embedded resources for small files and `resource_link` entries for larger ones. Client support for embedded binary resources and resource links varies and changes between releases; a client that ignores them can still pass the entry's 10-minute `link.url` to the user for download. Ask for `delivery: "text"` to receive text only, or `delivery: "inline"` to embed originals up to 16 MiB for clients that read binary resources. Do not ask users to open platform links that need a sign-in.
 
+`auto` delivery is tuned per OAuth client family, in support priority order: Claude (web, desktop and Claude Code), then ChatGPT, then VS Code and Cursor. The family comes from the client's registered redirect URI, client ID metadata URL or name; because these are self-asserted, they only change presentation, never access or limits. Claude, VS Code and Cursor receive small images, embedded text resources and binaries up to 4 MiB. ChatGPT receives text in the structured result (including small text files) and binaries as temporary links when storage is configured. Every family keeps text first, and an explicit `delivery` value overrides the profile.
+
 ## Connection checks
 
 ### Use only one platform

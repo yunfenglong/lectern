@@ -12,6 +12,7 @@ import {
 } from "./limits.ts";
 import { decodeText, sniff } from "./sniff.ts";
 import type { FileStore, StoredFile } from "./store.ts";
+import { deliveryProfile, type DeliveryProfile } from "./clients.ts";
 
 export const deliveryModes = ["auto", "text", "inline", "link"] as const;
 export type DeliveryMode = (typeof deliveryModes)[number];
@@ -52,6 +53,8 @@ export interface DeliveryOptions {
   extract?: boolean;
   textPage?: number;
   store?: FileStore;
+  /** Client-family defaults for `auto`; explicit modes take precedence. */
+  profile?: DeliveryProfile;
 }
 type Delivery =
   | "image"
@@ -79,6 +82,9 @@ interface FileMetadata {
  */
 export async function deliverFiles(value: unknown, options: DeliveryOptions = {}) {
   const mode = options.mode ?? "auto";
+  const profile = options.profile ?? deliveryProfile();
+  // Profiles only change auto delivery, and only where a link can replace an embed.
+  const embedBinary = mode !== "auto" || profile.embedBinary || !options.store;
   const content: ContentBlock[] = [];
   let inlineBytes = 0,
     images = 0;
@@ -140,11 +146,15 @@ export async function deliverFiles(value: unknown, options: DeliveryOptions = {}
     const kind = sniff(file.data, file.name, file.mime_type);
     meta.mime_type = kind.kind === "binary" || kind.kind === "zip" ? meta.mime_type : kind.mime;
     const smallText =
-      kind.kind === "text" && file.bytes <= TEXT_INLINE_MAX_BYTES;
+      kind.kind === "text" &&
+      file.bytes <= TEXT_INLINE_MAX_BYTES &&
+      !(mode === "auto" && profile.structuredText);
     let extracted = false;
     if (
       mode !== "inline" &&
-      (options.extract || mode === "text") &&
+      (options.extract ||
+        mode === "text" ||
+        (mode === "auto" && profile.structuredText && kind.kind === "text")) &&
       extractable(kind.kind) &&
       !smallText
     ) {
@@ -170,6 +180,7 @@ export async function deliverFiles(value: unknown, options: DeliveryOptions = {}
     if (
       kind.kind === "image" &&
       mode !== "text" &&
+      (mode !== "auto" || profile.images) &&
       file.bytes <= IMAGE_INLINE_MAX_BYTES &&
       images < IMAGE_INLINE_MAX_COUNT &&
       fits(file.bytes)
@@ -205,7 +216,12 @@ export async function deliverFiles(value: unknown, options: DeliveryOptions = {}
       return meta;
     }
     // auto
-    if (!extracted && file.bytes <= INLINE_FILE_MAX_BYTES && fits(file.bytes)) {
+    if (
+      !extracted &&
+      embedBinary &&
+      file.bytes <= INLINE_FILE_MAX_BYTES &&
+      fits(file.bytes)
+    ) {
       embed(file, meta, meta.mime_type);
       return meta;
     }

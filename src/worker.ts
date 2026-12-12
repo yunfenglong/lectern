@@ -9,6 +9,7 @@ import {
   READ_SCOPE,
   MANAGE_SCOPE,
   WRITE_SCOPE,
+  type Grant,
   type Profile,
 } from "./auth/state.ts";
 import { startLogin, finishLogin } from "./auth/login.ts";
@@ -32,6 +33,7 @@ import type { Unit } from "./domain/units.ts";
 import { credentialKey } from "./security/output.ts";
 import { FileStore } from "./files/store.ts";
 import { signedFile } from "./http/files.ts";
+import { clientFamily } from "./files/clients.ts";
 export { AccountState } from "./auth/broker.ts";
 interface Props {
   account_id: string;
@@ -58,7 +60,7 @@ export async function protectedMcp(
       "Invalid Learning authorization.",
       403,
     );
-  await stateCall(env, account, "/authorize", {
+  const grant = await stateCall<Grant>(env, account, "/authorize", {
     grant_id: context.props.grant_id,
     client_id: context.auth.clientId,
     scopes: context.auth.scope,
@@ -88,6 +90,7 @@ export async function protectedMcp(
       client_id: context.auth.clientId,
       grant_id: context.props.grant_id,
     }),
+    clientFamily(grant),
   );
 }
 export default {
