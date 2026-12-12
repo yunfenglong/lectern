@@ -26,6 +26,13 @@
       "id": "REPLACE_WITH_NEW_OAUTH_KV_ID",
     },
   ],
+  // Optional temporary course-file store. Add a lifecycle rule that deletes files/ after one day.
+  "r2_buckets": [
+    {
+      "binding": "FILE_STORE",
+      "bucket_name": "lectern-files",
+    },
+  ],
   "services": [
     {
       "binding": "SSO_BROKER",

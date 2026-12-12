@@ -35,7 +35,9 @@ import { publicError } from "../../errors.ts";
 import { platformReadError } from "./error.ts";
 import {
   base64,
+  heldBytes,
   learningFile,
+  learningFileFromResponse,
   responseBytes,
   MAX_FILE_BYTES,
   type LearningFile,
@@ -132,7 +134,7 @@ export async function moodleRead(
           },
           { ...ctx, maxBatchBytes: remaining },
         )) as Record<string, unknown> & { files: LearningFile[] };
-        remaining -= result.files.reduce((n, f) => n + f.bytes, 0);
+        remaining -= result.files.reduce((n, f) => n + heldBytes(f), 0);
         results.push({
           ...result,
           course_id: course.id,
@@ -226,9 +228,10 @@ export async function moodleRead(
       fetched ?? (await read(() => c.requestAbsolute(safeFileUrl(entry.url))));
     const type =
       response.headers.get("content-type") ?? "application/octet-stream";
+    if (!/html/i.test(type))
+      return learningFileFromResponse(response, entry.name, type, ctx.output);
     const bytes = await responseBytes(response);
     if (
-      /html/i.test(type) &&
       /(?:name=["'](?:password|username)|id=["']login|\/login\/index\.php)/i.test(
         new TextDecoder().decode(bytes),
       )
@@ -917,13 +920,13 @@ export async function moodleRead(
           if (
             !unchanged &&
             !a.dry_run &&
-            used + file.bytes > (ctx.maxBatchBytes ?? MAX_FILE_BYTES)
+            used + heldBytes(file) > (ctx.maxBatchBytes ?? MAX_FILE_BYTES)
           )
             break;
           manifest.push({ ...current, unchanged });
           if (name === "sync") actions.push({ key, ...action });
           if (!unchanged && !a.dry_run) {
-            used += file.bytes;
+            used += heldBytes(file);
             files.push(file);
           }
         } catch (error) {

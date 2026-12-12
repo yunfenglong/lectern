@@ -58,3 +58,26 @@ describe("deployment disclosures and retention choices", () => {
     expect(() => retentionChoices(form)).toThrow();
   });
 });
+
+describe("Moodle view side effect disclosure", () => {
+  it("tells users in the tools, the usage notice and the privacy page", async () => {
+    const { readCapabilities } = await import("../src/capabilities/index.ts");
+    const { usageNotice } = await import("../src/domain/usage.ts");
+    for (const name of [
+      "moodle_item",
+      "moodle_file",
+      "moodle_download",
+      "moodle_sync",
+    ])
+      expect(
+        readCapabilities.find((c) => c.name === name)?.description,
+        name,
+      ).toContain("complete on view");
+    expect(usageNotice).toContain("complete when viewed");
+    const privacy = await legalPage(
+      new Request("https://suite.example/privacy"),
+      loadConfig({ ISSUER: "https://suite.example" } as Env),
+    ).text();
+    expect(privacy).toContain("complete on view");
+  });
+});

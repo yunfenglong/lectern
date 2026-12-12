@@ -31,6 +31,7 @@
     "@cloudflare/workers-oauth-provider": "1.2.1",
     "@modelcontextprotocol/sdk": "1.32.0",
     "@opendocsg/pdf2md": "0.2.7",
+    "fflate": "0.8.4",
     "node-html-parser": "7.1.0",
     "unpdf": "1.8.1",
     "zod": "4.6.2"

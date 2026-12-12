@@ -18,8 +18,8 @@ import {
 import { platformReadError } from "./error.ts";
 import { publicError, SuiteError } from "../../errors.ts";
 import {
-  learningFile,
-  responseBytes,
+  heldBytes,
+  learningFileFromResponse,
   MAX_FILE_BYTES,
   type LearningFile,
 } from "./files.ts";
@@ -264,8 +264,8 @@ export async function edRead(
         const response = await (ctx.read
           ? ctx.read(() => c.fetchFile(file.url))
           : c.fetchFile(file.url));
-        return learningFile(
-          await responseBytes(response),
+        return learningFileFromResponse(
+          response,
           file.filename,
           response.headers.get("content-type") ??
             file.mediaType ??
@@ -292,8 +292,8 @@ export async function edRead(
       for (const entry of selected.slice(offset, offset + limit)) {
         try {
           const file = await fetchFile(entry);
-          if (used + file.bytes > MAX_FILE_BYTES) break;
-          used += file.bytes;
+          if (used + heldBytes(file) > MAX_FILE_BYTES) break;
+          used += heldBytes(file);
           files.push(file);
           manifest.push({
             file_index: next,

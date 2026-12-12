@@ -9,6 +9,7 @@ import {
   READ_SCOPE,
   MANAGE_SCOPE,
   WRITE_SCOPE,
+  type Grant,
   type Profile,
 } from "./auth/state.ts";
 import { startLogin, finishLogin } from "./auth/login.ts";
@@ -30,6 +31,9 @@ import { AccountService } from "./accounts/service.ts";
 import { handleMcp } from "./mcp/server.ts";
 import type { Unit } from "./domain/units.ts";
 import { credentialKey } from "./security/output.ts";
+import { FileStore } from "./files/store.ts";
+import { signedFile } from "./http/files.ts";
+import { clientFamily } from "./files/clients.ts";
 export { AccountState } from "./auth/broker.ts";
 interface Props {
   account_id: string;
@@ -56,7 +60,7 @@ export async function protectedMcp(
       "Invalid Lectern authorization.",
       403,
     );
-  await stateCall(env, account, "/authorize", {
+  const grant = await stateCall<Grant>(env, account, "/authorize", {
     grant_id: context.props.grant_id,
     client_id: context.auth.clientId,
     scopes: context.auth.scope,
@@ -81,6 +85,12 @@ export async function protectedMcp(
     service,
     context.auth.scope,
     { grant_id: context.props.grant_id, client_id: context.auth.clientId },
+    FileStore.from(env, config.issuer, {
+      account,
+      client_id: context.auth.clientId,
+      grant_id: context.props.grant_id,
+    }),
+    clientFamily(grant),
   );
 }
 export default {
@@ -128,6 +138,7 @@ export default {
                 ? finishLogin(r, e, config)
                 : startLogin(r, e, config);
             if (p === "/authorize") return authorize(r, e, config);
+            if (p.startsWith("/files/")) return signedFile(r, e, config);
             if (p.startsWith("/account/")) return accountAction(r, e, config);
             if (p.startsWith("/admin/")) return admin(r, e);
             return json({ code: "NOT_FOUND", message: "Unknown route." }, 404);

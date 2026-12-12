@@ -1,3 +1,4 @@
+import { FILE_TRANSFER_TIMEOUT_MS } from "../files/limits.ts";
 import { SuiteError } from "../errors.ts";
 export async function safeJsonFetch(input: string, init: RequestInit = {}) {
   const u = new URL(input);
@@ -46,6 +47,7 @@ export function platformFetch(
   fetchImpl: typeof fetch = globalThis.fetch,
   allowSameOriginRedirects = false,
   maxBytes = 4 * 1024 * 1024,
+  timeoutMs = 15000,
 ): typeof fetch {
   return scopedFetch(
     origin,
@@ -53,6 +55,7 @@ export function platformFetch(
     maxBytes,
     allowSameOriginRedirects,
     false,
+    timeoutMs,
   );
 }
 
@@ -61,8 +64,9 @@ export function platformFileFetch(
   origin: string,
   fetchImpl: typeof fetch,
   maxBytes: number,
+  timeoutMs = FILE_TRANSFER_TIMEOUT_MS,
 ): typeof fetch {
-  return scopedFetch(origin, fetchImpl, maxBytes, true, true);
+  return scopedFetch(origin, fetchImpl, maxBytes, true, true, timeoutMs);
 }
 
 function scopedFetch(
@@ -71,6 +75,7 @@ function scopedFetch(
   maxBytes: number,
   allowSameOriginRedirects: boolean,
   allowFileRedirects: boolean,
+  timeoutMs = 15000,
 ): typeof fetch {
   const trusted = new URL(origin).origin;
   return async (input, init) => {
@@ -94,8 +99,8 @@ function scopedFetch(
       ...init,
       redirect: "manual",
       signal: init?.signal
-        ? AbortSignal.any([init.signal, AbortSignal.timeout(15000)])
-        : AbortSignal.timeout(15000),
+        ? AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)])
+        : AbortSignal.timeout(timeoutMs),
     });
     if (
       !allowFileRedirects &&

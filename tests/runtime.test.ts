@@ -37,7 +37,18 @@ let moodleFileMode:
   | "allowed_other"
   | "denied"
   | "missing"
-  | "large" = "binary";
+  | "large"
+  | "huge" = "binary";
+// Above the 16 MiB in-memory limit and longer than several multipart parts.
+const HUGE_FILE_BYTES = 24 * 1024 * 1024;
+const hugeFile = (() => {
+  const period = new Uint8Array(199).map((_, i) => i);
+  const bytes = new Uint8Array(HUGE_FILE_BYTES);
+  for (let offset = 0; offset < bytes.length; offset += period.length)
+    bytes.set(period.subarray(0, bytes.length - offset), offset);
+  return bytes;
+})();
+let issuedLink = "";
 let edCourseCode = "CSC1001";
 let ontrackDiscoveryUnavailable = false;
 let moodleAccountChanged = false,
@@ -269,7 +280,9 @@ async function platformFixture(req: Request): Promise<Response> {
         return new Response(
           moodleFileMode === "large"
             ? new Uint8Array(16 * 1024 * 1024)
-            : moodleFileBytes,
+            : moodleFileMode === "huge"
+              ? hugeFile
+              : moodleFileBytes,
           {
             headers: {
               "content-type":
@@ -277,7 +290,9 @@ async function platformFixture(req: Request): Promise<Response> {
               "content-length": String(
                 moodleFileMode === "large"
                   ? 16 * 1024 * 1024
-                  : moodleFileBytes.length,
+                  : moodleFileMode === "huge"
+                    ? HUGE_FILE_BYTES
+                    : moodleFileBytes.length,
               ),
               "content-disposition": "attachment; filename=specification.docx",
             },
@@ -493,6 +508,7 @@ beforeAll(async () => {
           compatibilityDate: "2026-10-03",
           compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
           kvNamespaces: ["OAUTH_KV"],
+          r2Buckets: ["FILE_STORE"],
           durableObjects: {
             AUTH_STATE: { className: "AccountState", useSQLite: true },
           },
@@ -699,6 +715,24 @@ async function call(
   if (response.status !== 200)
     return { status: response.status, ...((await response.json()) as any) };
   return (await response.json()) as any;
+}
+async function rpc(c: Connection, method: string, params: unknown) {
+  const response = await request("/mcp", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${c.token}`,
+      accept: "application/json, text/event-stream",
+      "content-type": "application/json",
+      "mcp-protocol-version": "2025-11-25",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  return (await response.json()) as any;
+}
+async function fetchLink(url: string, method = "GET") {
+  const target = new URL(url);
+  expect(target.origin).toBe(origin);
+  return request(`${target.pathname}${target.search}`, { method });
 }
 async function action(
   c: Pick<Connection, "cookie" | "csrf">,
@@ -1476,12 +1510,26 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
       })
     ).result;
     expect(download.isError, JSON.stringify(download)).not.toBe(true);
-    const resource = download.content.find(
+    const file = download.structuredContent.file;
+    expect(file.mime_type).toBe("application/pdf");
+    expect(file.text.text).toContain("Read-only task instructions");
+    expect(file.blob).toBeUndefined();
+    const pdf = await fetchLink(file.link.url);
+    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe(
+      "%PDF-",
+    );
+    const inline = (
+      await call(a, "ontrack_task_file", {
+        unit: unit.code,
+        task_definition_id: 501,
+        delivery: "inline",
+      })
+    ).result;
+    const resource = inline.content.find(
       (v: any) => v.type === "resource",
     ).resource;
     expect(resource.mimeType).toBe("application/pdf");
     expect(atob(resource.blob).startsWith("%PDF-")).toBe(true);
-    expect(download.structuredContent.file.blob).toBeUndefined();
     expect(JSON.stringify(download)).not.toContain("ontrack-a");
   });
   it("returns the OnTrack username on the first identity read", async () => {
@@ -1560,8 +1608,10 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
     expect(results.ed_read_thread.structuredContent.markdown).toContain(
       "Thread body",
     );
+    // The fixture client registers a chatgpt.com redirect: auto delivery links binaries.
+    expect(results.ed_file.structuredContent.file.delivery).toBe("link");
     expect(
-      results.ed_file.content.filter((v: any) => v.type === "resource"),
+      results.ed_file.content.filter((v: any) => v.type === "resource_link"),
     ).toHaveLength(1);
     for (const kind of [
       "forum_catchup",
@@ -1601,6 +1651,7 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
         unit: unit.key,
         activity_id: 10,
         file_index: 1,
+        delivery: "inline",
       })
     ).result;
     expect(single.isError, JSON.stringify(single)).not.toBe(true);
@@ -1617,8 +1668,19 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
     ).result;
     expect(batch.isError, JSON.stringify(batch)).not.toBe(true);
     expect(batch.structuredContent.errors).toEqual([]);
+    // ChatGPT-profile clients get binaries as links; an explicit mode still embeds them.
     expect(
-      batch.content.filter((v: any) => v.type === "resource"),
+      batch.content.filter((v: any) => v.type === "resource_link"),
+    ).toHaveLength(3);
+    const inline = (
+      await call(a, "moodle_download", {
+        unit: unit.key,
+        activity_id: 10,
+        delivery: "inline",
+      })
+    ).result;
+    expect(
+      inline.content.filter((v: any) => v.type === "resource"),
     ).toHaveLength(3);
   });
   it("exercises every Moodle read tool with the real parser and read-only AJAX", async () => {
@@ -1706,6 +1768,7 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
           unit: unit.key,
           activity_id: 10,
           file_index: 1,
+          delivery: "inline",
         })
       ).result;
       expect(single.isError, JSON.stringify(single.structuredContent)).not.toBe(
@@ -1725,7 +1788,11 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
         moodleFileMode = mode;
         for (const name of ["moodle_file", "moodle_download", "moodle_sync"]) {
           const result = (
-            await call(a, name, { unit: unit.key, activity_id: 10 })
+            await call(a, name, {
+              unit: unit.key,
+              activity_id: 10,
+              ...(name === "moodle_sync" ? {} : { delivery: "inline" }),
+            })
           ).result;
           expect(
             result.isError,
@@ -1775,7 +1842,7 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
       }
     },
   );
-  it("delivers a full 16 MiB Moodle file with a verifiable digest", async () => {
+  it("links a 16 MiB Moodle file through a signed, client-bound download", async () => {
     moodleFileMode = "large";
     try {
       const single = (
@@ -1789,19 +1856,75 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
         single?.isError,
         JSON.stringify(single?.structuredContent),
       ).not.toBe(true);
-      expect(single.structuredContent.file.bytes).toBe(16 * 1024 * 1024);
-      const resource = single.content.find(
-        (v: any) => v.type === "resource",
-      ).resource;
-      const bytes = Buffer.from(resource.blob, "base64");
-      expect(bytes.length).toBe(16 * 1024 * 1024);
-      expect(createHash("sha256").update(bytes).digest("hex")).toBe(
-        single.structuredContent.file.sha256,
+      const file = single.structuredContent.file;
+      expect(file.bytes).toBe(16 * 1024 * 1024);
+      expect(file.delivery).toBe("link");
+      expect(single.content.some((v: any) => v.type === "resource")).toBe(false);
+      const linked = single.content.find((v: any) => v.type === "resource_link");
+      expect(linked).toMatchObject({ uri: file.uri, size: 16 * 1024 * 1024 });
+      expect(JSON.stringify(single)).not.toContain(a.profile);
+      const response = await fetchLink(file.link.url);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-disposition")).toContain(
+        "attachment",
       );
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      const bytes = Buffer.from(await response.arrayBuffer());
+      expect(bytes.length).toBe(16 * 1024 * 1024);
+      expect(createHash("sha256").update(bytes).digest("hex")).toBe(file.sha256);
+      expect((await fetchLink(file.link.url, "HEAD")).status).toBe(200);
+      const forged = new URL(file.link.url);
+      forged.searchParams.set("sig", "0".repeat(64));
+      expect((await fetchLink(forged.href)).status).toBe(403);
+      // The same client can read the resource URI; another account cannot.
+      const read = await rpc(a, "resources/read", { uri: file.uri });
+      expect(read.error, JSON.stringify(read.error)).toBeUndefined();
+      expect(Buffer.from(read.result.contents[0].blob, "base64").length).toBe(
+        16 * 1024 * 1024,
+      );
+      const other = await rpc(b, "resources/read", { uri: file.uri });
+      expect(other.result?.contents).toBeUndefined();
+      issuedLink = file.link.url;
     } finally {
       moodleFileMode = "binary";
     }
   });
+  it("streams a file larger than Worker buffering into temporary storage", async () => {
+    moodleFileMode = "huge";
+    try {
+      const single = (
+        await call(a, "moodle_file", {
+          unit: unit.key,
+          activity_id: 10,
+          file_index: 1,
+        })
+      ).result;
+      expect(
+        single?.isError,
+        JSON.stringify(single?.structuredContent),
+      ).not.toBe(true);
+      const file = single.structuredContent.file;
+      expect(file).toMatchObject({ bytes: HUGE_FILE_BYTES, delivery: "link" });
+      const bytes = Buffer.from(await (await fetchLink(file.link.url)).arrayBuffer());
+      expect(bytes.length).toBe(HUGE_FILE_BYTES);
+      expect(createHash("sha256").update(bytes).digest("hex")).toBe(file.sha256);
+      expect(bytes[198]).toBe(198);
+      // Streamed files do not consume the in-memory batch budget, so batches progress.
+      const batch = (
+        await call(a, "moodle_download", { unit: unit.key, activity_id: 10 })
+      ).result;
+      expect(batch.isError, JSON.stringify(batch.structuredContent)).not.toBe(true);
+      expect(batch.structuredContent.has_more).toBe(false);
+      expect(batch.structuredContent.files.map((f: any) => f.delivery)).toEqual([
+        "link",
+        "link",
+        "link",
+      ]);
+    } finally {
+      moodleFileMode = "binary";
+    }
+    // Moves four large files through workerd with encryption; shared CI runners are slow.
+  }, 120000);
   it("rejects a Moodle session whose authenticated profile changes", async () => {
     moodleAccountChanged = true;
     try {
@@ -2130,7 +2253,10 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
     }
   });
   it("revokes one user's access immediately without revoking the other user", async () => {
+    expect(issuedLink).not.toBe("");
+    expect((await fetchLink(issuedLink, "HEAD")).status).toBe(200);
     expect((await action(a, "revoke", { grant_id: a.grant })).status).toBe(303);
+    expect((await fetchLink(issuedLink)).status).toBe(403);
     expect((await call(a, "course_units")).status).toBe(403);
     expect((await call(b, "get_profile")).result.structuredContent.id).toBe(
       b.profile,
