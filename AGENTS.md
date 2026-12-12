@@ -1,4 +1,4 @@
-# Learning MCP Suite
+# Lectern
 
 This beta branch adds explicitly authorized educational platform writes to the standalone cloud MCP project for OAuth-capable MCP clients. Keep changes local: commit as needed, never push or deploy without a new explicit request.
 

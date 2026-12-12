@@ -88,7 +88,7 @@ export function resolveUnit(units: readonly Unit[], reference: string): Unit {
     );
   throw new SuiteError(
     "UNIT_NOT_ALLOWED",
-    "This unit is not in the Learning course registry.",
+    "This unit is not in the Lectern course registry.",
     403,
   );
 }

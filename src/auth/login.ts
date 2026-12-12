@@ -24,7 +24,41 @@ export interface BrowserSession {
   profile: Profile;
   csrf: string;
 }
+export interface Device {
+  id: string;
+  label: string;
+  started: number;
+  remembered: boolean;
+  expires_at: number;
+}
+
+function browserLabel(agent: string) {
+  const browser = /Edg/i.test(agent)
+    ? "Edge"
+    : /Firefox|FxiOS/i.test(agent)
+      ? "Firefox"
+      : /Chrome|CriOS/i.test(agent)
+        ? "Chrome"
+        : /Safari/i.test(agent)
+          ? "Safari"
+          : "Browser";
+  const system = /iPhone|iPad/.test(agent)
+    ? "iOS"
+    : /Android/.test(agent)
+      ? "Android"
+      : /Windows/.test(agent)
+        ? "Windows"
+        : /Macintosh/.test(agent)
+          ? "macOS"
+          : /Linux/.test(agent)
+            ? "Linux"
+            : "";
+  return system ? `${browser} on ${system}` : browser;
+}
+
 interface Login {
+  rememberDevice?: boolean;
+  deviceLabel?: string;
   browser: string;
   return_to: string;
   broker_account?: string;
@@ -61,16 +95,16 @@ export async function startLogin(request: Request, env: Env, config: Config) {
     expires_at: Date.now() + 600_000,
   });
   const fields = `<input type="hidden" name="nonce" value="${nonce}"><input type="hidden" name="usage_version" value="${USAGE_VERSION}">`;
-  const approval = `<label class="check"><input type="checkbox" name="usage_consent" value="accept" required><span>${usageLabel} <a href="#data-notice">Read the notice</a>.</span></label>${termsApproval}`;
+  const approval = `<label class="check"><input type="checkbox" name="remember_device" value="yes"><span>Remember this device for 30 days<small>Use only on a private device. Otherwise Lectern signs you in for up to 7 days. This choice is separate from saving your password or authenticator key.</small></span></label><label class="check"><input type="checkbox" name="usage_consent" value="accept" required><span>${usageLabel} <a href="#data-notice">Read the notice</a>.</span></label>${termsApproval}`;
   const providerForm = config.ssoProviders?.length
-    ? `<h2>Sign in with SSO</h2><p>Use the account you normally use for your learning platforms.</p><p class="help">Sign-in runs in a cloud browser on Cloudflare. This service processes your credentials and saves encrypted sessions. The deployment operator holds decryption keys. <a href="/privacy" target="_blank" rel="noopener">Read the privacy notice before entering credentials</a>.</p><form method="post" action="/login">${fields}<input type="hidden" name="platform" value="sso"><label>SSO provider address<input name="provider" type="url" required placeholder="https://your-sso.example" maxlength="2048"></label><p class="help">Your supported Okta sign-in address, without a page path.</p><label>Username<input name="username" autocomplete="username" required maxlength="200"></label><label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="1000"></label>${verificationFields}${retentionFields}${approval}<button>Continue to verification <span aria-hidden="true">→</span></button></form>`
+    ? `<h2>Sign in with SSO</h2><p>Use the account you normally use for your learning platforms.</p><p class="help">Sign-in runs in a cloud browser on Cloudflare. This service processes your credentials and saves encrypted sessions. The deployment operator holds decryption keys. <a href="/privacy" target="_blank" rel="noopener">Read the privacy notice before entering credentials</a>.</p><form method="post" action="/login">${fields}<input type="hidden" name="platform" value="sso"><label>SSO provider address<input name="provider" type="url" required pattern="[Hh][Tt][Tt][Pp][Ss]://[^/?#]+/?" placeholder="https://your-sso.example" maxlength="2048"><small class="invalid-hint">Enter the HTTPS address of your SSO provider without a page path.</small></label><p class="help">Your supported Okta sign-in address, without a page path.</p><label>Username<input name="username" autocomplete="username" required maxlength="200"></label><label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="1000"></label><details class="advanced"><summary>Verification options</summary>${verificationFields}</details><details class="advanced"><summary>Save credentials for automatic sign-in</summary>${retentionFields}</details>${approval}<button>Continue to verification <span aria-hidden="true">→</span></button></form>`
     : "";
   const edForm = config.platforms.ed
     ? `<details class="alternative"${providerForm ? "" : " open"}><summary>Use an Ed API token instead</summary><p class="help">Sign in with your Ed account. This service verifies and stores your encrypted Ed token for future reads. You can add other platforms afterwards. <a href="/privacy" target="_blank" rel="noopener">Read the privacy notice before entering your token</a>.</p><form method="post" action="/login">${fields}<input type="hidden" name="platform" value="ed"><label>Ed API token<input name="token" type="password" required autocomplete="off" maxlength="16000"></label>${approval}<button>Sign in with Ed <span aria-hidden="true">→</span></button></form></details>`
     : "";
   return html(
     page(
-      `<div class="auth-layout"><section class="auth-intro"><span class="eyebrow">Your learning workspace</span><h1>Start with your account.</h1><p>Sign in, complete verification, then connect the platforms your courses use.</p>${signInJourney(1)}<p class="small">Coming back? Use the same SSO account or Ed account each time. Different sign-in accounts have separate connections.</p></section><section class="auth-panel" aria-label="Sign-in options">${noticeDisclosure()}${providerForm}${edForm}</section></div>`,
+      `<div class="auth-layout"><section class="auth-intro"><h1>Sign in to Lectern</h1><p>Use the same account each time to access your existing connections.</p>${signInJourney(1)}<p class="small">Each sign-in account has its own platform connections.</p></section><section class="auth-panel" aria-label="Sign-in options">${noticeDisclosure()}${providerForm}${edForm}</section></div>`,
       "Sign in",
     ),
     200,
@@ -173,6 +207,8 @@ export async function finishLogin(request: Request, env: Env, config: Config) {
   await globalCall(env, "/login/rate", {
     key: `loginrate:${await digest(request.headers.get("cf-connecting-ip") ?? "local")}`,
   });
+  pending.rememberDevice = form.get("remember_device") === "yes";
+  pending.deviceLabel = browserLabel(request.headers.get("user-agent") ?? "");
   let profile: Profile;
   if (p === "sso") {
     const provider = z.string().url().max(2048).parse(form.get("provider"));
@@ -282,22 +318,30 @@ async function completeOrChallenge(result: any, pending: Login, env: Env) {
 /** Shared by the live flow and the local UI preview. */
 export function renderMfaPage(nonce: string, challenge: MfaChallenge) {
   return page(
-    `<div class="auth-layout"><section class="auth-intro"><span class="eyebrow">One more step</span><h1>Verify it’s you.</h1><p>Your password was accepted. Complete the verification requested by your SSO provider to finish signing in.</p>${signInJourney(2)}<p class="small">Only methods available on your provider’s current sign-in page appear here. One-time codes are never saved.</p></section><section class="auth-panel"><h2>Choose a verification method</h2><p>Use a current code, or the setup key for your authenticator.</p>${challenge.error ? `<div class="error" role="alert"><p>${e(challenge.error.message)}</p><span class="error-code">Error code: ${e(challenge.error.code)}</span></div>` : ""}<div class="mfa-meta"><span>${challenge.attempts_remaining} ${challenge.attempts_remaining === 1 ? "attempt" : "attempts"} remaining</span><span>5-minute sign-in window</span></div>${mfaForms(nonce, challenge)}<form class="cancel" method="post" action="/login"><input type="hidden" name="nonce" value="${e(nonce)}"><button name="action" value="cancel">Cancel and start again</button></form></section></div>`,
+    `<div class="auth-layout"><section class="auth-intro"><h1>Verify your sign-in</h1><p>Complete the verification requested by your SSO provider to finish signing in.</p>${signInJourney(2)}<p class="small">Only methods available on your provider’s current sign-in page appear here. One-time codes are never saved.</p></section><section class="auth-panel"><h2>Choose a verification method</h2><p>Use a current code, or the setup key for your authenticator.</p>${challenge.error ? `<div class="error" role="alert"><p>${e(challenge.error.message)}</p><span class="error-code">Error code: ${e(challenge.error.code)}</span></div>` : ""}<div class="mfa-meta"><strong>${challenge.attempts_remaining} ${challenge.attempts_remaining === 1 ? "attempt" : "attempts"} remaining</strong><span>5-minute sign-in window</span></div>${mfaForms(nonce, challenge)}<form class="cancel" method="post" action="/login"><input type="hidden" name="nonce" value="${e(nonce)}"><button class="secondary" name="action" value="cancel">Cancel and start again</button></form></section></div>`,
     "Verify your sign-in",
   );
 }
 async function establishSession(profile: Profile, pending: Login, env: Env) {
   await stateCall(env, profile.id, "/usage/accept", { version: USAGE_VERSION });
   const session = randomToken();
+  const maxAge = (pending.rememberDevice ? 30 : 7) * 86400;
+  const started = Date.now();
   await globalCall(env, "/ephemeral/put", {
     key: `session:${await digest(session)}`,
-    value: { profile, csrf: randomToken() },
-    expires_at: Date.now() + 7 * 86400_000,
+    value: {
+      profile,
+      csrf: randomToken(),
+      started,
+      label: pending.deviceLabel ?? "Browser",
+      remembered: pending.rememberDevice === true,
+    },
+    expires_at: started + maxAge * 1000,
   });
   const headers = new Headers({ location: pending.return_to });
   headers.append(
     "set-cookie",
-    `${SESSION_COOKIE}=${session}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`,
+    `${SESSION_COOKIE}=${session}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`,
   );
   headers.append(
     "set-cookie",
@@ -320,8 +364,7 @@ export async function requireBrowser(
   env: Env,
 ): Promise<BrowserSession> {
   const v = await browserSession(request, env);
-  if (!v)
-    throw new SuiteError("LOGIN_REQUIRED", "Sign in to Learning MCP.", 401);
+  if (!v) throw new SuiteError("LOGIN_REQUIRED", "Sign in to Lectern.", 401);
   return v;
 }
 export function checkCsrf(

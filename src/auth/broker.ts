@@ -186,6 +186,16 @@ export class AccountState extends DurableObject<Env> {
             z.enum(["ed", "moodle", "ontrack"]).parse(v.platform),
           );
           break;
+        case "/devices":
+        case "/devices/revoke": {
+          const id = z.string().regex(/^[a-f0-9]{64}$/);
+          const owner = id.parse(v.owner);
+          result =
+            new URL(request.url).pathname === "/devices"
+              ? await state.devices(owner)
+              : await state.revokeDevice(owner, id.parse(v.id));
+          break;
+        }
         case "/ephemeral/put":
           validateKey(v.key);
           result = await state.ephemeralPut(
@@ -200,7 +210,7 @@ export class AccountState extends DurableObject<Env> {
           break;
         case "/ephemeral/delete":
           validateKey(v.key);
-          await this.ctx.storage.delete(v.key);
+          await state.ephemeralGet(v.key, true);
           result = { ok: true };
           break;
         default:

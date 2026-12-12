@@ -1,6 +1,6 @@
 # Architecture and authentication
 
-Learning MCP Suite runs as two Workers in the same Cloudflare account. The public Worker serves MCP, OAuth and account pages. The private broker handles Moodle / OnTrack sign-in and renewal through a Service Binding. Platform clients are bundled in the Workers; users install no connector or CLI.
+Lectern runs as two Workers in the same Cloudflare account. The public Worker serves MCP, OAuth and account pages. The private broker handles Moodle / OnTrack sign-in and renewal through a Service Binding. Platform clients are bundled in the Workers; users install no connector or CLI.
 
 ```mermaid
 flowchart LR
