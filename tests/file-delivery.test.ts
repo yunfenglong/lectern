@@ -13,6 +13,15 @@ import { fileScope } from "../src/files/scope.ts";
 import { sniff } from "../src/files/sniff.ts";
 import { FileStore, openSignedFile, ownerTag } from "../src/files/store.ts";
 import {
+  RECORD_BYTES,
+  SEALED_RECORD_BYTES,
+  fileKey,
+  newNoncePrefix,
+  openAll,
+  sealAll,
+  sealedSize,
+} from "../src/files/sealed.ts";
+import {
   learningFile,
   learningFileFromResponse,
 } from "../src/platforms/read/files.ts";
@@ -160,6 +169,32 @@ describe("MCP file delivery", () => {
   });
 });
 
+describe("sealed file records", () => {
+  it("round-trips empty, partial and exact-record files and rejects tampering", async () => {
+    const k = await fileKey(key, owner.account);
+    for (const size of [0, 5, RECORD_BYTES, RECORD_BYTES * 2 + 7]) {
+      const data = new Uint8Array(size).map((_, i) => i % 13);
+      const nonce = newNoncePrefix();
+      const sealed = await sealAll(k, nonce, "id-1", data);
+      expect(sealed.length).toBe(sealedSize(size));
+      expect(await openAll(k, nonce, "id-1", sealed)).toEqual(data);
+    }
+    const nonce = newNoncePrefix();
+    const data = new Uint8Array(RECORD_BYTES * 2 + 7);
+    const sealed = await sealAll(k, nonce, "id-1", data);
+    const flipped = sealed.slice();
+    flipped[10] = flipped[10]! ^ 1;
+    await expect(openAll(k, nonce, "id-1", flipped)).rejects.toMatchObject({ code: "FILE_STORE_UNAVAILABLE" });
+    // Dropping the final record, or moving records to another object, is detected.
+    await expect(
+      openAll(k, nonce, "id-1", sealed.subarray(0, 2 * SEALED_RECORD_BYTES)),
+    ).rejects.toMatchObject({ code: "FILE_STORE_UNAVAILABLE" });
+    await expect(openAll(k, nonce, "id-2", sealed)).rejects.toMatchObject({ code: "FILE_STORE_UNAVAILABLE" });
+    const otherAccount = await fileKey(key, "b".repeat(64));
+    await expect(openAll(otherAccount, nonce, "id-1", sealed)).rejects.toMatchObject({ code: "FILE_STORE_UNAVAILABLE" });
+  });
+});
+
 describe("temporary file store", () => {
   it("signs links bound to the account, client and grant and rejects tampering or expiry", async () => {
     const bucket = new MemoryR2();
@@ -169,7 +204,7 @@ describe("temporary file store", () => {
     const env = { FILE_STORE: bucket.asBucket(), CREDENTIALS_KEY: key };
     const opened = await openSignedFile(env, link.pathname, link.searchParams);
     expect(opened.owner).toEqual(owner);
-    expect(await new Response(opened.object.body).text()).toBe("hello");
+    expect(await new Response(opened.body()).text()).toBe("hello");
     const tampered = new URLSearchParams(link.searchParams);
     tampered.set("exp", String(Number(tampered.get("exp")) - 1));
     await expect(openSignedFile(env, link.pathname, tampered)).rejects.toMatchObject({ code: "FILE_LINK_INVALID" });
@@ -215,7 +250,12 @@ describe("temporary file store", () => {
     expect(result.data).toBeUndefined();
     expect(result.stored?.bytes).toBe(bytes.length);
     expect(result.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
-    expect(bucket.partSizes.slice(0, -1).every((n) => n === 8 * 1024 * 1024)).toBe(true);
+    expect(bucket.partSizes.slice(0, -1).every((n) => n === 128 * SEALED_RECORD_BYTES)).toBe(true);
+    const sealed = [...bucket.objects.values()][0]!;
+    expect(sealed.data.length).toBe(sealedSize(bytes.length));
+    expect(Buffer.from(sealed.data).includes(Buffer.from(bytes.subarray(0, 4096)))).toBe(false);
+    const readBack = await store(bucket).read(result.stored!.owner_tag, result.stored!.id);
+    expect(createHash("sha256").update(await readBack!.bytes()).digest("hex")).toBe(result.sha256);
     const delivered = await deliverFiles({ file: result }, { store: store(bucket), extract: true });
     expect(delivered.content[0]?.type).toBe("resource_link");
     expect((delivered.metadata as any).file.note).toMatch(/16 MiB/);

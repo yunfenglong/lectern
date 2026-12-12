@@ -4,6 +4,18 @@ import { randomToken } from "../auth/crypto.ts";
 import { CredentialScanner } from "./scan.ts";
 import type { OutputBoundary } from "../security/output.ts";
 import {
+  RECORD_BYTES,
+  SEALED_RECORD_BYTES,
+  SEALING,
+  Sealer,
+  fileKey,
+  newNoncePrefix,
+  openAll,
+  openStream,
+  plainSize,
+  sealAll,
+} from "./sealed.ts";
+import {
   LINK_TTL_SECONDS,
   REMOTE_MAX_BYTES,
   STORED_TTL_SECONDS,
@@ -41,10 +53,13 @@ interface Metadata {
   /** Empty for multipart uploads; the object size is authoritative. */
   sha256: string;
   expires_at: string;
+  sealing: string;
+  nonce: string;
 }
 
 const PREFIX = "files/v1/";
-const PART_BYTES = 8 * 1024 * 1024;
+// Whole sealed records, so every multipart part except the last has the same size.
+const PART_BYTES = 128 * SEALED_RECORD_BYTES;
 const hex = (bytes: ArrayBuffer) =>
   [...new Uint8Array(bytes)].map((v) => v.toString(16).padStart(2, "0")).join("");
 const encoder = new TextEncoder();
@@ -138,11 +153,15 @@ export class FileStore {
   private ownerTag() {
     return (this.tag ??= ownerTag(this.secret, this.owner.account));
   }
+  private key() {
+    return fileKey(this.secret, this.owner.account);
+  }
   private metadata(
     name: string,
     mime: string,
     sha256: string,
     expires: number,
+    nonce: string,
   ): Metadata {
     return {
       v: "1",
@@ -154,6 +173,8 @@ export class FileStore {
       mime,
       sha256,
       expires_at: String(expires),
+      sealing: SEALING,
+      nonce,
     };
   }
   private httpMetadata(name: string, mime: string): R2HTTPMetadata {
@@ -211,11 +232,12 @@ export class FileStore {
     await this.makeRoom(data.length);
     const owner_tag = await this.ownerTag(),
       id = randomToken(),
+      nonce = newNoncePrefix(),
       expires = this.now() + STORED_TTL_SECONDS * 1000;
-    await this.bucket.put(`${PREFIX}${owner_tag}/${id}`, data, {
+    const sealed = await sealAll(await this.key(), nonce, id, data);
+    await this.bucket.put(`${PREFIX}${owner_tag}/${id}`, sealed, {
       httpMetadata: this.httpMetadata(name, mime),
-      customMetadata: { ...this.metadata(name, mime, sha256, expires) },
-      sha256,
+      customMetadata: { ...this.metadata(name, mime, sha256, expires, nonce) },
     });
     return {
       owner_tag,
@@ -243,25 +265,36 @@ export class FileStore {
     const owner_tag = await this.ownerTag(),
       id = randomToken(),
       key = `${PREFIX}${owner_tag}/${id}`,
+      nonce = newNoncePrefix(),
       expires = this.now() + STORED_TTL_SECONDS * 1000;
     const hash = createHash("sha256"),
-      scanner = new CredentialScanner(output);
+      scanner = new CredentialScanner(output),
+      sealer = new Sealer(await this.key(), nonce, id);
     await this.makeRoom(Math.min(sizeHint, limit));
     const upload = await this.bucket.createMultipartUpload(key, {
       httpMetadata: this.httpMetadata(name, mime),
-      customMetadata: { ...this.metadata(name, mime, "", expires) },
+      customMetadata: { ...this.metadata(name, mime, "", expires, nonce) },
     });
     const parts: R2UploadedPart[] = [];
-    let buffer = new Uint8Array(PART_BYTES),
-      filled = 0,
+    let part = new Uint8Array(PART_BYTES),
+      partFilled = 0,
+      record = new Uint8Array(RECORD_BYTES),
+      recordFilled = 0,
       size = 0;
     const flush = async () => {
-      if (!filled) return;
+      if (!partFilled) return;
       parts.push(
-        await upload.uploadPart(parts.length + 1, buffer.subarray(0, filled)),
+        await upload.uploadPart(parts.length + 1, part.subarray(0, partFilled)),
       );
-      buffer = new Uint8Array(PART_BYTES);
-      filled = 0;
+      part = new Uint8Array(PART_BYTES);
+      partFilled = 0;
+    };
+    const sealRecord = async (final: boolean) => {
+      const sealed = await sealer.seal(record.subarray(0, recordFilled), final);
+      part.set(sealed, partFilled);
+      partFilled += sealed.length;
+      recordFilled = 0;
+      if (partFilled === PART_BYTES) await flush();
     };
     const append = async (chunk: Uint8Array) => {
       size += chunk.length;
@@ -273,11 +306,12 @@ export class FileStore {
       scanner.push(chunk);
       hash.update(chunk);
       for (let offset = 0; offset < chunk.length; ) {
-        const take = Math.min(PART_BYTES - filled, chunk.length - offset);
-        buffer.set(chunk.subarray(offset, offset + take), filled);
-        filled += take;
+        // A full record is sealed only once more bytes arrive: the last one is final.
+        if (recordFilled === RECORD_BYTES) await sealRecord(false);
+        const take = Math.min(RECORD_BYTES - recordFilled, chunk.length - offset);
+        record.set(chunk.subarray(offset, offset + take), recordFilled);
+        recordFilled += take;
         offset += take;
-        if (filled === PART_BYTES) await flush();
       }
     };
     try {
@@ -287,6 +321,7 @@ export class FileStore {
         if (next.done) break;
         await append(next.value);
       }
+      await sealRecord(true);
       await flush();
       const sha256 = hash.digest("hex");
       await upload.complete(parts);
@@ -314,7 +349,7 @@ export class FileStore {
   /** A short-lived HTTPS link served by this Worker after live grant checks. */
   async link(file: StoredFile) {
     const exp = Math.floor(this.now() / 1000) + LINK_TTL_SECONDS;
-    const m = this.metadata(file.name, file.mime_type, file.sha256, file.expires_at);
+    const m = this.metadata(file.name, file.mime_type, file.sha256, file.expires_at, "");
     const sig = await hmac(this.secret, signedValue(file.owner_tag, file.id, exp, m));
     return {
       url: `${this.issuer}/files/${file.owner_tag}/${file.id}?exp=${exp}&sig=${sig}`,
@@ -336,7 +371,13 @@ export class FileStore {
       await object.body.cancel();
       return null;
     }
-    return { object, file: storedFromMetadata(owner_tag, id, m, object.size) };
+    const key = await this.key();
+    return {
+      file: storedFromMetadata(owner_tag, id, m, object.size),
+      cancel: () => object.body.cancel(),
+      bytes: async () =>
+        openAll(key, m.nonce, id, new Uint8Array(await object.arrayBuffer())),
+    };
   }
   async purgeOne(file: StoredFile) {
     await this.bucket.delete(`${PREFIX}${file.owner_tag}/${file.id}`);
@@ -372,7 +413,7 @@ function storedFromMetadata(
     id,
     name: decodeURIComponent(m.name),
     mime_type: m.mime,
-    bytes,
+    bytes: plainSize(bytes),
     sha256: m.sha256,
     expires_at: Number(m.expires_at),
   };
@@ -409,6 +450,7 @@ export async function openSignedFile(
   const valid =
     !!m &&
     m.v === "1" &&
+    m.sealing === SEALING &&
     Number(m.expires_at) > now &&
     (await ownerTag(env.CREDENTIALS_KEY, m.account)) === owner_tag &&
     (await crypto.subtle.verify(
@@ -421,10 +463,12 @@ export async function openSignedFile(
     await object.body.cancel();
     throw denied();
   }
+  const key = await fileKey(env.CREDENTIALS_KEY, m.account);
   return {
-    object,
     owner: { account: m.account, client_id: m.client_id, grant_id: m.grant_id },
     file: storedFromMetadata(owner_tag, id, m, object.size),
+    cancel: () => object.body.cancel(),
+    body: () => openStream(object.body, key, m.nonce, id),
   };
 }
 function hexBytes(value: string) {

@@ -13,7 +13,7 @@ export async function signedFile(request: Request, env: Env, _config: Config) {
   if (request.method !== "GET" && request.method !== "HEAD")
     throw new SuiteError("METHOD_NOT_ALLOWED", "Use GET.", 405);
   const url = new URL(request.url);
-  const { object, owner, file } = await openSignedFile(
+  const { owner, file, cancel, body } = await openSignedFile(
     env,
     url.pathname,
     url.searchParams,
@@ -25,7 +25,7 @@ export async function signedFile(request: Request, env: Env, _config: Config) {
       scopes: [READ_SCOPE],
     });
   } catch {
-    await object.body.cancel();
+    await cancel();
     throw new SuiteError(
       "FILE_LINK_INVALID",
       "This file link is invalid or has expired.",
@@ -36,7 +36,7 @@ export async function signedFile(request: Request, env: Env, _config: Config) {
     "content-type": servedTypes.test(file.mime_type)
       ? file.mime_type
       : "application/octet-stream",
-    "content-length": String(object.size),
+    "content-length": String(file.bytes),
     "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
     "cache-control": "private, no-store",
     "content-security-policy": "default-src 'none'; sandbox",
@@ -46,8 +46,15 @@ export async function signedFile(request: Request, env: Env, _config: Config) {
   });
   if (file.sha256) headers.set("x-file-sha256", file.sha256);
   if (request.method === "HEAD") {
-    await object.body.cancel();
+    await cancel();
     return new Response(null, { headers });
   }
-  return new Response(object.body, { headers });
+  // Decrypt on the way out; a fixed-length stream keeps the declared Content-Length.
+  const plain = body();
+  return new Response(
+    typeof FixedLengthStream === "function"
+      ? plain.pipeThrough(new FixedLengthStream(file.bytes))
+      : plain,
+    { headers },
+  );
 }

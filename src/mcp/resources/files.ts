@@ -32,7 +32,7 @@ export function registerFileResources(server: McpServer, store: FileStore) {
           404,
         );
       if (found.file.bytes > BUFFER_MAX_BYTES) {
-        await found.object.body.cancel();
+        await found.cancel();
         const link = await store.link(found.file);
         return {
           contents: [
@@ -44,7 +44,7 @@ export function registerFileResources(server: McpServer, store: FileStore) {
           ],
         };
       }
-      const bytes = new Uint8Array(await found.object.arrayBuffer());
+      const bytes = await found.bytes();
       return {
         contents: [
           { uri: uri.href, mimeType: found.file.mime_type, blob: base64(bytes) },
