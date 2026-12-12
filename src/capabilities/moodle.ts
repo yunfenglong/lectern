@@ -176,7 +176,7 @@ export const moodleCapabilities = [
   ),
   definePlatformRead(
     "moodle_item",
-    "Read activity body, submission state, rubric, feedback, attachments, resources, pages, folders or quiz attempt summaries. Verify the course index before reading.",
+    "Read activity body, submission state, rubric, feedback, attachments, resources, pages, folders or quiz attempt summaries. Verify the course index before reading. Activities whose view could change completion are refused with ACTIVITY_OPEN_ON_MOODLE; the user opens those on Moodle.",
     { unit, activity_id: activityRef },
     "moodle",
     "item",
@@ -184,7 +184,7 @@ export const moodleCapabilities = [
   ),
   definePlatformRead(
     "moodle_file",
-    "Return one freshly discovered activity attachment using the saved Moodle sign-in: extracted text for PDF, Word, PowerPoint, Excel, HTML and text files (paged by text_page), images as image content, small files embedded and large files as temporary links. Files up to 16 MiB are read into memory; with temporary storage configured, larger Ed and Moodle files up to 100 MiB are stored for 24 hours and returned as a resource link with a 10-minute download URL. The file index is zero-based.",
+    "Return one freshly discovered activity attachment using the saved Moodle sign-in: extracted text for PDF, Word, PowerPoint, Excel, HTML and text files (paged by text_page), images as image content, small files embedded and large files as temporary links. Files up to 16 MiB are read into memory; with temporary storage configured, larger Ed and Moodle files up to 100 MiB are stored for 24 hours and returned as a resource link with a 10-minute download URL. The file index is zero-based. Activities whose view could change completion are refused with ACTIVITY_OPEN_ON_MOODLE; the user opens those on Moodle.",
     {
       unit,
       activity_id: activityRef,
@@ -198,7 +198,7 @@ export const moodleCapabilities = [
   ),
   definePlatformRead(
     "moodle_download",
-    "Return activity or section attachments as MCP files and a manifest. A batch reads at most 16 MiB; embedded bytes are limited to 8 MiB per response when temporary storage is configured, and other files become temporary links. Errors and continuation are explicit. Use moodle_file for extracted text.",
+    "Return activity or section attachments as MCP files and a manifest. A batch reads at most 16 MiB; embedded bytes are limited to 8 MiB per response when temporary storage is configured, and other files become temporary links. Errors and continuation are explicit. Use moodle_file for extracted text. Protected activities are reported per item as ACTIVITY_OPEN_ON_MOODLE.",
     { ...batch, delivery: deliverySchema },
     "moodle",
     "download",
@@ -206,7 +206,7 @@ export const moodleCapabilities = [
   ),
   definePlatformRead(
     "moodle_sync",
-    "Synchronize resources and saved HTML using a caller-persisted manifest, HTTP validators and local hashes. Return file bytes and explicit write/rename/removal/conflict actions for the client to apply. Omit unit for all linked Moodle courses; pagination is per course. No server-local paths or platform writes.",
+    "Synchronize resources and saved HTML using a caller-persisted manifest, HTTP validators and local hashes. Return file bytes and explicit write/rename/removal/conflict actions for the client to apply. Omit unit for all linked Moodle courses; pagination is per course. No server-local paths or platform writes. Protected activities are reported per item as ACTIVITY_OPEN_ON_MOODLE.",
     {
       ...batch,
       unit: unit.optional(),

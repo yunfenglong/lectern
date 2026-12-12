@@ -52,6 +52,10 @@ Ed attachment requests accept only freshly listed file metadata. Resource destin
 
 Ed and Moodle refuse partial range responses and truncated uncompressed bodies instead of delivering corrupt files. OnTrack uses its upstream client's validated range assembly. Vendor transports sometimes wrap fetch errors; a per-read async boundary preserves safe suite failures through those wrappers. Batch failures use the same public classification as individual downloads, without forwarding vendor messages or error bodies.
 
+## Moodle activity views
+
+Opening a Moodle activity page (`mod/<type>/view.php`, and the book print page) records a view and can complete activities set to "complete on view". Reads and write previews only open such a page after `core_courseformat_get_state` shows that viewing cannot change the user's completion: completion is not tracked for the user, not enabled for the activity, already complete, or pending only as manual completion on the course page. Every other case, including an activity Lectern cannot find or a state it cannot read, fails with `ACTIVITY_OPEN_ON_MOODLE` before the page is requested. Batch tools report the error for that activity and continue. The user opens the activity on Moodle and then retries. Confirmed writes are not guarded, because submitting through the activity page is part of the confirmed action.
+
 ## Excluded side effects
 
 [The generated reference](capabilities.md#beta-writes) now lists separately authorized beta writes. OnTrack chat-history GET is a write because it marks non-discussion comments read; it is never invoked by a read-only tool. See [write semantics](write-contract.md) for previews, confirmation, uploads and retry boundaries. Runtime, deployment, login/logout CLI, installation, configuration, keepalive and diagnostic management commands are excluded. Suite connection and authentication controls retain their separate `learning:bindings` permission.

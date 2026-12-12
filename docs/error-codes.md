@@ -9,6 +9,7 @@ For sign-in, `INVALID_TOTP` checks encoding and supported parameters; it cannot 
 | `ACCESS_DENIED` | Invalid login operation.<br>Account mismatch.<br>Client authorization is missing, expired or revoked.<br>Invalid Learning authorization. |
 | `ACCOUNT_CHANGED` | Reconnect Ed to confirm this account.<br>Reconnect the platform to confirm this account.<br>Reconnect Moodle to confirm this account.<br>Reconnect OnTrack to confirm this account.<br>OnTrack returned conflicting account identities. Reconnect OnTrack.<br>OnTrack profile does not match the current account.<br>Renewal returned a different account. Reconnect explicitly.<br>OnTrack profile did not match the authenticated projects.<br>Sign-in identity could not be verified. |
 | `ACCOUNT_MISMATCH` | Sign in with the same account used by your MCP client, or open a new connection link. |
+| `ACTIVITY_OPEN_ON_MOODLE` | Opening this Moodle activity would count as viewing it and could mark it complete. Open it on Moodle yourself, then try again.<br>Lectern could not confirm that opening this Moodle activity leaves its completion unchanged. Open it on Moodle yourself, then try again. |
 | `AMBIGUOUS_UNIT` | Choose a unit key: {matches.map((unit) => unit.key).join(", ")}. |
 | `AUTH_RETRY_LATER` | Too many sign-in attempts. Try again later.<br>Sign-in failed recently. Wait before retrying or reconnect with updated credentials. |
 | `AUTHORIZATION_FAILED` | Start a new connection. |

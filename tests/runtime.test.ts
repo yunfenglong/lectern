@@ -43,6 +43,31 @@ const HUGE_FILE_BYTES = 40 * 1024 * 1024;
 let issuedLink = "";
 let edCourseCode = "CSC1001";
 let ontrackDiscoveryUnavailable = false;
+// Completion state core_courseformat_get_state reports for activity 10 (Assignment 2).
+let moodleCompletion:
+  | "off"
+  | "view_pending"
+  | "manual_pending"
+  | "complete"
+  | "unknown" = "off";
+const moodleState = () =>
+  JSON.stringify({
+    course: { id: 202 },
+    section: [{ id: 1, cmlist: ["10", "20", "55"] }],
+    cm: [10, 20, 55]
+      .filter((id) => !(id === 10 && moodleCompletion === "unknown"))
+      .map((id) => ({
+        id,
+        istrackeduser: true,
+        ...(id === 10 && moodleCompletion !== "off"
+          ? {
+              completionstate: moodleCompletion === "complete" ? 1 : 0,
+              isoverallcomplete: moodleCompletion === "complete",
+            }
+          : {}),
+      })),
+  });
+const moodleViews: string[] = [];
 let moodleAccountChanged = false,
   moodleExpired = false,
   moodleOutputCanary = false,
@@ -62,6 +87,8 @@ async function request(
 }
 async function platformFixture(req: Request): Promise<Response> {
   const url = new URL(req.url);
+  if (url.origin === moodle && /^\/mod\/\w+\/view\.php$/.test(url.pathname))
+    moodleViews.push(`${url.pathname}?${url.searchParams}`);
   const betaResponse = await betaPlatform(req);
   if (betaResponse) return betaResponse;
   if (url.origin === "https://edstem.org") {
@@ -213,7 +240,13 @@ async function platformFixture(req: Request): Promise<Response> {
       );
     if (url.pathname === "/course/view.php")
       return new Response(
-        '<a href="/grade/report/user/index.php?id=202">Grades</a>',
+        `<a href="/grade/report/user/index.php?id=202">Grades</a><ul><li class="activity assign" id="module-10" data-for="cmitem" data-id="10">${
+          moodleCompletion === "manual_pending"
+            ? '<button data-action="toggle-manual-completion" data-toggletype="manual:mark-done">Mark as done</button>'
+            : moodleCompletion === "view_pending"
+              ? '<div class="automatic-completion-conditions"><span class="badge">View</span></div>'
+              : ""
+        }</li></ul>`,
         { headers: { "content-type": "text/html" } },
       );
     if (url.pathname === "/grade/report/user/index.php")
@@ -302,7 +335,9 @@ async function platformFixture(req: Request): Promise<Response> {
           index: i,
           error: false,
           data:
-            c.methodname === "core_webservice_get_site_info"
+            c.methodname === "core_courseformat_get_state"
+              ? moodleState()
+              : c.methodname === "core_webservice_get_site_info"
               ? {
                   userid,
                   username: who,
@@ -1719,6 +1754,45 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
     expect(results.moodle_grades.grades[0].items[0].grade).toBe("80");
     expect(results.moodle_attempt.attempt.id).toBe(500);
     expect(results.moodle_sync.manifest).toHaveLength(3);
+  });
+  it("never opens a Moodle activity page whose view could change completion", async () => {
+    const outcome = async (name: string) => {
+      moodleViews.length = 0;
+      const result = (
+        await call(a, name, { unit: unit.key, activity_id: 10 })
+      ).result;
+      return {
+        code: result.isError ? result.structuredContent.code : "ok",
+        opened: moodleViews.includes("/mod/assign/view.php?id=10"),
+        errors: result.structuredContent.errors?.map((e: any) => e.code),
+      };
+    };
+    try {
+      for (const mode of ["view_pending", "unknown"] as const) {
+        moodleCompletion = mode;
+        expect(await outcome("moodle_item"), mode).toEqual({
+          code: "ACTIVITY_OPEN_ON_MOODLE",
+          opened: false,
+          errors: undefined,
+        });
+        // A batch reports the protected activity without failing the whole read.
+        expect(await outcome("moodle_sync"), mode).toEqual({
+          code: "ok",
+          opened: false,
+          errors: ["ACTIVITY_OPEN_ON_MOODLE"],
+        });
+      }
+      for (const mode of ["off", "manual_pending", "complete"] as const) {
+        moodleCompletion = mode;
+        expect(await outcome("moodle_item"), mode).toEqual({
+          code: "ok",
+          opened: true,
+          errors: undefined,
+        });
+      }
+    } finally {
+      moodleCompletion = "off";
+    }
   });
   it("preserves the file transport failure in individual and batch Moodle downloads", async () => {
     moodleFileMode = "external";

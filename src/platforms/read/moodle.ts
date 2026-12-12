@@ -726,7 +726,8 @@ export async function moodleRead(
           )
             candidates.push({ found, source: `activity:${found.id}` });
           else if (!["page", "book"].includes(found.modname)) {
-            const { files: entries } = await filesFor(found.id);
+            // read() keeps this activity's safe error, such as a protected view.
+            const { files: entries } = await read(() => filesFor(found.id));
             for (const [index, entry] of entries.entries())
               candidates.push({
                 found,
