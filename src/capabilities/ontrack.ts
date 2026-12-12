@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { deliverySchema, textPageSchema } from "../files/delivery.ts";
 import { defineRead, definePlatformRead } from "./definition.ts";
 import { resolveUnit } from "../domain/units.ts";
 import { SuiteError } from "../errors.ts";
@@ -95,16 +96,22 @@ export const ontrackCapabilities = [
   ),
   definePlatformRead(
     "ontrack_task_file",
-    "Return a task-sheet PDF or task-resources archive as a real MCP file; verify project/unit/task ownership first. 16 MiB maximum.",
-    { unit, ...taskReference, resources: z.boolean().default(false) },
+    "Return a task-sheet PDF (with extracted text, paged by text_page) or task-resources archive; verify project/unit/task ownership first. 16 MiB maximum. Larger files become temporary links when storage is configured.",
+    {
+      unit,
+      ...taskReference,
+      resources: z.boolean().default(false),
+      delivery: deliverySchema,
+      text_page: textPageSchema,
+    },
     "ontrack",
     "task_file",
     "course",
   ),
   definePlatformRead(
     "ontrack_unit_file",
-    "Return the linked project's full unit-resources ZIP as a real MCP file, up to 16 MiB.",
-    { unit },
+    "Return the linked project's full unit-resources ZIP, up to 16 MiB; embedded when small, otherwise a temporary link when storage is configured.",
+    { unit, delivery: deliverySchema },
     "ontrack",
     "unit_file",
     "course",

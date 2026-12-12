@@ -1,6 +1,6 @@
 import { SuiteError } from "../../errors.ts";
 import { platformFileFetch } from "../network.ts";
-import { MAX_FILE_BYTES } from "./files.ts";
+import { REMOTE_MAX_BYTES } from "../../files/limits.ts";
 import { resourceOriginAllowed } from "../resource-origins.ts";
 
 const redirects = new Set([301, 302, 303, 307, 308]);
@@ -60,7 +60,7 @@ export async function fetchMoodleFile(
       response = await platformFileFetch(
         url.origin,
         network,
-        MAX_FILE_BYTES,
+        REMOTE_MAX_BYTES,
       )(url, {
         method: "GET",
         headers: {

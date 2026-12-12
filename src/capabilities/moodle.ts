@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { deliverySchema, textPageSchema } from "../files/delivery.ts";
 import { syncManifestEntry } from "./moodle-sync.ts";
 import { defineRead, definePlatformRead } from "./definition.ts";
 import { resolveUnit } from "../domain/units.ts";
@@ -183,11 +184,13 @@ export const moodleCapabilities = [
   ),
   definePlatformRead(
     "moodle_file",
-    "Return one freshly discovered activity attachment as an embedded MCP binary resource, up to 16 MiB. The file index is zero-based.",
+    "Return one freshly discovered activity attachment using the saved Moodle sign-in: extracted text for PDF, Word, PowerPoint, Excel, HTML and text files (paged by text_page), images as image content, small files embedded and large files as temporary links. Files up to 16 MiB are read into memory; with temporary storage configured, larger Ed and Moodle files up to 100 MiB are stored for 24 hours and returned as a resource link with a 10-minute download URL. The file index is zero-based.",
     {
       unit,
       activity_id: activityRef,
       file_index: z.number().int().min(0).max(10000).default(0),
+      delivery: deliverySchema,
+      text_page: textPageSchema,
     },
     "moodle",
     "file",
@@ -195,8 +198,8 @@ export const moodleCapabilities = [
   ),
   definePlatformRead(
     "moodle_download",
-    "Return activity or section attachments as real MCP file resources and a manifest. Bounded to 16 MiB per batch; errors and continuation are explicit.",
-    batch,
+    "Return activity or section attachments as MCP files and a manifest. A batch reads at most 16 MiB; embedded bytes are limited to 8 MiB per response when temporary storage is configured, and other files become temporary links. Errors and continuation are explicit. Use moodle_file for extracted text.",
+    { ...batch, delivery: deliverySchema },
     "moodle",
     "download",
     "course",

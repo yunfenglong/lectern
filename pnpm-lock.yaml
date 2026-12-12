@@ -20,6 +20,9 @@ importers:
       '@opendocsg/pdf2md':
         specifier: 0.2.7
         version: 0.2.7
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
       node-html-parser:
         specifier: 7.1.0
         version: 7.1.0
@@ -912,6 +915,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   finalhandler@2.1.1:
     resolution: {integrity: sha512-S8KoZgRZN+a5rNwqTxlZZePjT/4cnm0ROV70LedRHZ0p8u9fRID0hJUZQpkKLzro8LfmC8sx23bY6tVNxv8pQA==}
@@ -2122,6 +2128,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  fflate@0.8.4: {}
 
   finalhandler@2.1.1:
     dependencies:

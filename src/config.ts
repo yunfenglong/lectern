@@ -19,6 +19,8 @@ export interface Env {
   RESOURCE_ORIGINS?: string;
   SSO_BROKER?: Fetcher;
   BROKER_SERVICE_TOKEN?: string;
+  /** Optional temporary file store for large or linked course files. */
+  FILE_STORE?: R2Bucket;
 }
 export const httpsOrigin = z
   .string()

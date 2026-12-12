@@ -49,7 +49,7 @@ const catalog: ReadCapability<undefined, "", {}> = defineRead(
     policy:
       "Beta writes require learning:write and explicit confirmation of an account/client-bound preview. Reads use learning:read; connection/binding controls use learning:bindings. Attendance submission is prohibited.",
     file_delivery:
-      "Embedded MCP binary resources; 16 MiB per file and per file batch. No local paths or arbitrary URLs.",
+      "Single-file tools return extracted text for PDF, Word, PowerPoint, Excel, HTML and text files; images up to 1 MiB as image content; other files up to 4 MiB embedded (8 MiB per response). Larger files, up to 100 MiB for Ed and Moodle, are stored temporarily for 24 hours and returned as lectern-file:// resource links with 10-minute signed download URLs bound to the authorizing client. Without temporary storage, files up to 16 MiB are embedded. No local paths or arbitrary URLs.",
   }),
 );
 export const readCapabilities = [

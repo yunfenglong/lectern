@@ -11,6 +11,7 @@ Configure the suite in [`wrangler.jsonc`](../wrangler.jsonc) and the broker in [
 | `PLATFORM_CONFIG`  | Suite  | Optional Ed configuration; Moodle and OnTrack addresses belong to each user connection.                                                             |
 | `SSO_PROVIDERS`    | Both   | JSON array of supported provider types and exact HTTPS origins, described below.                                                                    |
 | `RESOURCE_ORIGINS` | Suite  | Optional JSON array of HTTPS origins or leading subdomain wildcard rules for Ed files and Moodle file redirects; provider defaults described below. |
+| `FILE_STORE`       | Suite  | Optional R2 bucket binding for temporary course files (large files, links and `resources/read`); see [temporary file storage](#temporary-file-storage). |
 | `LOGIN_ORIGINS`    | Broker | JSON array of exact HTTPS origins needed by the platform SSO flow. The platform origin is also allowed.                                             |
 
 Users enter Moodle and OnTrack base links when connecting a platform on their authenticated account page. The broker validates and saves the exact public HTTPS origin in that user's encrypted connection storage. It uses the saved address for platform reads, sign-in and renewal. Worker variables do not need Moodle or OnTrack addresses. To use a different address, disconnect that platform and connect it again; course associations must be confirmed again.
@@ -92,3 +93,14 @@ Set `LEGAL_CONFIG` on the suite Worker to a JSON string. All fields are optional
 These are illustrative public disclosures, not secrets. Use a privacy contact appropriate for your own instance. Values are validated and escaped as text, never executed as HTML. `retention_details` and `processing_regions` describe actual operations; they do not configure deletion jobs or Cloudflare residency controls. Do not promise a region or deletion deadline that your deployment cannot meet. Application-held platform access and opted-in credentials have no automatic age-based deletion; account controls remove the specified records, while full account deletion is not a self-service feature.
 
 The bundled privacy notice and terms use the version in `src/domain/usage.ts`. Bump that version for material changes, including material changes to deployment disclosures. Deploy matching suite and broker versions. Authenticated confirmation records the notice version, terms version and timestamp. Users can always remove access without accepting new terms. Password retention and additional TOTP retention use separate default-off choices; TOTP retention requires password retention. Saved broker records include the retention choices, notice version and time without recording one-time codes. Existing saved credentials are not silently deleted on update; users can remove them explicitly.
+
+## Temporary file storage
+
+Bind an R2 bucket as `FILE_STORE` to deliver files larger than the embedded limits as `lectern-file://` resource links with short-lived signed URLs, and to stream Ed and Moodle files up to 100 MiB. Create the bucket and an expiry rule for the `files/` prefix:
+
+```sh
+pnpm exec wrangler r2 bucket create lectern-files
+pnpm exec wrangler r2 bucket lifecycle add lectern-files expire-course-files files/ --expire-days 1 --abort-multipart-days 1
+```
+
+The application also enforces the 24-hour expiry, deletes copies when a platform is disconnected and evicts the oldest copies above 200 files or 1 GiB per account; the lifecycle rule removes anything left behind. Link signatures use a key derived from `CREDENTIALS_KEY`, so rotating that key invalidates outstanding links. Keep the bucket private: do not enable public access or a custom domain. Without the binding, files up to 16 MiB remain embedded and larger files are refused. Text extraction of up to 200 PDF pages can take several seconds of CPU; on a paid Workers plan, consider raising `limits.cpu_ms` if large documents hit the default 30-second limit.

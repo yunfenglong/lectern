@@ -17,6 +17,10 @@ These steps follow OpenAI's [connection guide](https://developers.openai.com/plu
 
 Use the same MCP URL with any client supporting the service's OAuth flow. The suite displays the registered client name on the authorization page. Availability and setup screens depend on the client.
 
+## File results
+
+File tools always put a structured entry and any extracted text in the first text content, so every client can use the result. Richer content is added when available: `image` content for small images, embedded resources for small files and `resource_link` entries for larger ones. Client support for embedded binary resources and resource links varies and changes between releases; a client that ignores them can still pass the entry's 10-minute `link.url` to the user for download. Ask for `delivery: "text"` to receive text only, or `delivery: "inline"` to embed originals up to 16 MiB for clients that read binary resources. Do not ask users to open platform links that need a sign-in.
+
 ## Connection checks
 
 ### Use only one platform

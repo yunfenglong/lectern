@@ -29,8 +29,8 @@ Arguments marked * are required. Defaults, validation bounds and full descriptio
 | `ed_modules` | `list_modules` | `unit`* |
 | `ed_lesson_files` | `list_lesson_files` | `unit`*, `lesson_id`*, `slide_id` |
 | `ed_thread_files` | `list_thread_files` | `unit`*, `thread_id`* |
-| `ed_file` | `file` | `unit`*, `lesson_id`, `thread_id`, `slide_id`, `file_index` = 0 |
-| `ed_download` | `download` | `unit`*, `lesson_id`, `thread_id`, `slide_id`, `limit` = 20, `offset` = 0 |
+| `ed_file` | `file` | `unit`*, `lesson_id`, `thread_id`, `slide_id`, `file_index` = 0, `delivery` = "auto", `text_page` = 1 |
+| `ed_download` | `download` | `unit`*, `lesson_id`, `thread_id`, `slide_id`, `limit` = 20, `offset` = 0, `delivery` = "auto" |
 | `ed_read_thread` | `read_thread` | `unit`*, `thread_id`, `number` |
 | `ed_read_lesson` | `read_lesson` | `unit`*, `lesson_id`* |
 | `ed_show_forum_catchup` | `show_forum_catchup` | `unit`*, `days` = 14 |
@@ -59,8 +59,8 @@ Arguments marked * are required. Defaults, validation bounds and full descriptio
 | `moodle_alerts` | `alerts` | `limit` = 100 |
 | `moodle_find` | `find` | `unit`, `query`*, `types`, `limit` = 100, `offset` = 0 |
 | `moodle_item` | `item` | `unit`*, `activity_id`* |
-| `moodle_file` | `file` | `unit`*, `activity_id`*, `file_index` = 0 |
-| `moodle_download` | `download` | `unit`*, `activity_id`, `section`, `limit` = 20, `offset` = 0 |
+| `moodle_file` | `file` | `unit`*, `activity_id`*, `file_index` = 0, `delivery` = "auto", `text_page` = 1 |
+| `moodle_download` | `download` | `unit`*, `activity_id`, `section`, `limit` = 20, `offset` = 0, `delivery` = "auto" |
 | `moodle_sync` | `sync` | `unit`, `activity_id`, `section`, `limit` = 20, `offset` = 0, `previous_manifest` = [], `dry_run` = false, `known_hashes` = [] |
 | `moodle_news` | `news` | `unit`, `limit` = 100, `offset` = 0, `scan_limit` = 100 |
 | `moodle_forums` | `forums` | `unit`, `limit` = 100, `offset` = 0 |
@@ -79,8 +79,8 @@ Arguments marked * are required. Defaults, validation bounds and full descriptio
 | `ontrack_roles` | `roles` | `active_only` = true, `limit` = 100, `offset` = 0 |
 | `ontrack_unread` | `unread` | `unit`* |
 | `ontrack_task_read` | `task_read` | `unit`*, `task_definition_id`, `task`, `page` = 1, `pages` = 200 |
-| `ontrack_task_file` | `task_file` | `unit`*, `task_definition_id`, `task`, `resources` = false |
-| `ontrack_unit_file` | `unit_file` | `unit`* |
+| `ontrack_task_file` | `task_file` | `unit`*, `task_definition_id`, `task`, `resources` = false, `delivery` = "auto", `text_page` = 1 |
+| `ontrack_unit_file` | `unit_file` | `unit`*, `delivery` = "auto" |
 
 ## Beta writes
 

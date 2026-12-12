@@ -16,6 +16,7 @@ import { DirectBackend } from "../platforms/direct.ts";
 import { discover } from "./courses.ts";
 import upstreams from "../../vendor/upstreams.json";
 import { OutputBoundary } from "../security/output.ts";
+import { FileStore } from "../files/store.ts";
 export class AccountService {
   readonly output = new OutputBoundary();
   readonly backends: Record<Platform, DirectBackend>;
@@ -148,7 +149,18 @@ export class AccountService {
       await brokerCall(this.env, this.profile.id, "/v1/disconnect", {
         platform,
       });
-    return stateCall(this.env, this.profile.id, "/disconnect", { platform });
+    const result = await stateCall(this.env, this.profile.id, "/disconnect", {
+      platform,
+    });
+    // Temporary copies of that platform's files go with its connection.
+    await FileStore.from(this.env, this.config.issuer, {
+      account: this.profile.id,
+      client_id: "",
+      grant_id: "",
+    })
+      ?.purge(platform)
+      .catch(() => {}); // Objects also expire through the bucket lifecycle rule.
+    return result;
   }
   async upload(
     owner: WriteOwner,

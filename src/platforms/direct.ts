@@ -30,6 +30,10 @@ import type {
 } from "./read/contracts.ts";
 import { platformOperations } from "../capabilities/index.ts";
 import { MAX_FILE_BYTES } from "./read/files.ts";
+import {
+  FILE_TRANSFER_TIMEOUT_MS,
+  REMOTE_MAX_BYTES,
+} from "../files/limits.ts";
 import { edRead } from "./read/ed.ts";
 import { moodleRead } from "./read/moodle.ts";
 import { ontrackJson } from "./read/ontrack-json.ts";
@@ -130,7 +134,8 @@ export class DirectBackend implements Backend {
             resource ? target.origin : "https://edstem.org",
             this.fetchImpl,
             false,
-            resource ? MAX_FILE_BYTES : undefined,
+            resource ? REMOTE_MAX_BYTES : undefined,
+            resource ? FILE_TRANSFER_TIMEOUT_MS : undefined,
           )(input, init);
           // Some Ed GETs mark learning progress. Do not let vendor GET retry logic
           // repeat any request once a confirmed write has begun.
@@ -296,7 +301,11 @@ export class DirectBackend implements Backend {
       true,
       MAX_FILE_BYTES,
     );
-    const fileNetwork = platformFileFetch(site, this.fetchImpl, MAX_FILE_BYTES);
+    const fileNetwork = platformFileFetch(
+      site,
+      this.fetchImpl,
+      REMOTE_MAX_BYTES,
+    );
     const network: typeof fetch = (input, init) =>
       (isMoodleFileRequest(input, init) ? fileNetwork : apiNetwork)(
         input,

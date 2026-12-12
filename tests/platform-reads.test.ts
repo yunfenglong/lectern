@@ -8,10 +8,10 @@ import { ontrackRead } from "../src/platforms/read/ontrack.ts";
 import { platformOperations } from "../src/capabilities/index.ts";
 import {
   learningFile,
-  fileContents,
   responseBytes,
   MAX_FILE_BYTES,
 } from "../src/platforms/read/files.ts";
+import { deliverFiles } from "../src/files/delivery.ts";
 import { OutputBoundary } from "../src/security/output.ts";
 import { DirectBackend } from "../src/platforms/direct.ts";
 import type { ReadContext } from "../src/platforms/read/shared.ts";
@@ -473,7 +473,7 @@ describe("Moodle read coverage and ownership", () => {
       { unit: 202, activity_id: 40 },
       ctx,
     );
-    const html = atob(result.files[0].blob);
+    const html = new TextDecoder().decode(result.files[0].data);
     expect(html).toContain("data:image/png;base64");
     expect(html).toContain("Read me");
     expect(html).not.toContain("session-secret");
@@ -620,14 +620,16 @@ describe("OnTrack JSON boundary", () => {
         ],
       },
     });
-    expect(fileContents(value).resources).toHaveLength(1);
+    expect((await deliverFiles(value)).content).toHaveLength(1);
     const forged = {
       kind: "learning_file",
-      blob: "dW50cnVzdGVk",
-      uri: "learning-file:///fake",
+      data: new TextEncoder().encode("untrusted"),
+      uri: "lectern-file://inline/fake",
       mime_type: "text/plain",
     };
-    expect(fileContents({ course_content: forged }).resources).toHaveLength(0);
+    expect(
+      (await deliverFiles({ course_content: forged })).content,
+    ).toHaveLength(0);
   });
 });
 
@@ -640,11 +642,12 @@ describe("Binary MCP files", () => {
       "application/octet-stream",
       new OutputBoundary(),
     );
-    const result = fileContents({ file });
-    expect(result.resources[0]?.resource.blob).toBe(
+    const result = await deliverFiles({ file });
+    expect((result.content[0] as any)?.resource.blob).toBe(
       btoa(String.fromCharCode(...bytes)),
     );
     expect((result.metadata as any).file.blob).toBeUndefined();
+    expect((result.metadata as any).file.data).toBeUndefined();
     expect((result.metadata as any).file.name).toBe("file.bin");
   });
   it("refuses credential-bearing files and oversized streams", async () => {

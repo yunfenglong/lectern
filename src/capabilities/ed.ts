@@ -1,3 +1,4 @@
+import { deliverySchema, textPageSchema } from "../files/delivery.ts";
 import { z } from "zod";
 import { defineRead, definePlatformRead } from "./definition.ts";
 import { resolveUnit } from "../domain/units.ts";
@@ -151,13 +152,15 @@ export const edCapabilities = [
   ),
   definePlatformRead(
     "ed_file",
-    "Return a real file as an embedded MCP binary resource from a freshly verified lesson or thread attachment; 16 MiB maximum. Resource destinations must match the configured HTTPS origin rules.",
+    "Return a freshly verified lesson or thread attachment using the saved Ed sign-in: extracted text for PDF, Word, PowerPoint, Excel, HTML and text files (paged by text_page), images as image content, small files embedded and large files as temporary links. Files up to 16 MiB are read into memory; with temporary storage configured, larger Ed and Moodle files up to 100 MiB are stored for 24 hours and returned as a resource link with a 10-minute download URL. Resource destinations must match the configured HTTPS origin rules.",
     {
       unit,
       lesson_id: id.optional(),
       thread_id: id.optional(),
       slide_id: id.optional(),
       file_index: z.number().int().min(0).max(10000).default(0),
+      delivery: deliverySchema,
+      text_page: textPageSchema,
     },
     "ed",
     "file",
@@ -165,7 +168,7 @@ export const edCapabilities = [
   ),
   definePlatformRead(
     "ed_download",
-    "Download a page of freshly verified lesson or thread attachments, with a manifest, per-file errors and continuation. Select exactly one lesson_id or thread_id; slide_id optionally narrows a lesson. A batch is limited to 16 MiB.",
+    "Download a page of freshly verified lesson or thread attachments, with a manifest, per-file errors and continuation. Select exactly one lesson_id or thread_id; slide_id optionally narrows a lesson. A batch reads at most 16 MiB; embedded bytes are limited to 8 MiB per response when temporary storage is configured, and other files become temporary links. Use ed_file for extracted text.",
     {
       unit,
       lesson_id: id.optional(),
@@ -173,6 +176,7 @@ export const edCapabilities = [
       slide_id: id.optional(),
       limit: z.number().int().min(1).max(50).default(20),
       offset: pagination.offset,
+      delivery: deliverySchema,
     },
     "ed",
     "download",
