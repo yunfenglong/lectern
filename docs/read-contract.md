@@ -54,7 +54,7 @@ Ed and Moodle refuse partial range responses and truncated uncompressed bodies i
 
 ## Moodle activity views
 
-Opening a Moodle activity page (`mod/<type>/view.php`, and the book print page) records a view and can complete activities set to "complete on view". Reads and write previews only open such a page after `core_courseformat_get_state` shows that viewing cannot change the user's completion: completion is not tracked for the user, not enabled for the activity, already complete, or pending only as manual completion on the course page. Every other case, including an activity Lectern cannot find or a state it cannot read, fails with `ACTIVITY_OPEN_ON_MOODLE` before the page is requested. Batch tools report the error for that activity and continue. The user opens the activity on Moodle and then retries. Confirmed writes are not guarded, because submitting through the activity page is part of the confirmed action.
+Moodle records a view whenever an activity page (`mod/<type>/view.php`) is opened, and an activity set to complete on view becomes complete. `moodle_item`, `moodle_file`, `moodle_download` and `moodle_sync` open those pages through the official client, so they have the same effect as the user opening the activity in a browser, and teachers can see the view and completion. Reads are not blocked for this. The side effect is disclosed in the tool descriptions, the usage notice and the privacy page.
 
 ## Excluded side effects
 

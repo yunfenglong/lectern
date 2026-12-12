@@ -20,7 +20,6 @@ import { SuiteError } from "../errors.ts";
 import { platformFetch, platformFileFetch } from "./network.ts";
 import { resourceOriginAllowed } from "./resource-origins.ts";
 import { isMoodleFileRequest, fetchMoodleFile } from "./read/moodle-files.ts";
-import { guardedActivity, MoodleViewGuard } from "./read/moodle-view-guard.ts";
 import type {
   EdReadArgs,
   MoodleReadArgs,
@@ -61,8 +60,6 @@ interface PlatformClient {
 export class DirectBackend implements Backend {
   private readonly reads: PlatformReadBoundary;
   private readonly writeExecution = new AsyncLocalStorage<boolean>();
-  /** Reads and write previews must not open Moodle pages that could record a completing view. */
-  private readonly viewGuard = new AsyncLocalStorage<boolean>();
   private client?: Promise<EdClient | MoodleClientCore | OnTrackClient>;
   private edInstitution = new Map<number, boolean>();
   private moodleSessionExpired?: SuiteError;
@@ -364,28 +361,11 @@ export class DirectBackend implements Backend {
         },
       );
     let jar = makeJar();
-    const guard = new MoodleViewGuard(
-      site,
-      (input, init) => jar.fetch(input, init),
-      () => session.current.sesskey,
-      () =>
-        this.config.units.flatMap((unit) =>
-          unit.moodle_course_id ? [unit.moodle_course_id] : [],
-        ),
-      async () =>
-        (await (await this.api("moodle")).getCourses()).map(
-          (course) => course.id,
-        ),
-    );
     return this.reads.fetch(async (input, init) => {
       try {
         if (active !== session.current) {
           active = session.current;
           jar = makeJar();
-        }
-        if (this.viewGuard.getStore()) {
-          const activity = guardedActivity(site, input);
-          if (activity !== undefined) await guard.check(activity);
         }
         return await (isMoodleFileRequest(input, init)
           ? fetchMoodleFile(
@@ -409,12 +389,6 @@ export class DirectBackend implements Backend {
     });
   }
   async call(name: string, a: Record<string, unknown>): Promise<unknown> {
-    return this.viewGuard.run(true, () => this.guardedCall(name, a));
-  }
-  private async guardedCall(
-    name: string,
-    a: Record<string, unknown>,
-  ): Promise<unknown> {
     try {
       return await this.reads.run(() => this.execute(name, a));
     } catch (error) {
@@ -530,9 +504,7 @@ export class DirectBackend implements Backend {
     unit: Unit,
     files: StagedFile[],
   ) {
-    return this.viewGuard.run(true, () =>
-      this.platformWrite(name, args, unit, files, false),
-    ) as Promise<{
+    return this.platformWrite(name, args, unit, files, false) as Promise<{
       plan: import("./write/shared.ts").WritePlan;
       fingerprint: string;
     }>;
@@ -544,11 +516,8 @@ export class DirectBackend implements Backend {
     files: StagedFile[],
     expectedFingerprint: string,
   ) {
-    // The user confirmed this write; submitting through the activity page is expected.
-    return this.viewGuard.run(false, () =>
-      this.writeExecution.run(true, () =>
-        this.platformWrite(name, args, unit, files, true, expectedFingerprint),
-      ),
+    return this.writeExecution.run(true, () =>
+      this.platformWrite(name, args, unit, files, true, expectedFingerprint),
     );
   }
   private async platformWrite(
