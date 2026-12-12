@@ -1,4 +1,4 @@
-# Deploying Learning MCP Suite
+# Deploying Lectern
 
 The service consists of one public suite Worker and one private broker Worker in the same Cloudflare account. The public Worker embeds platform clients for educational reads; the broker also uses clients for session validation. Users install no local connector.
 
@@ -76,7 +76,7 @@ MCP client tokens issued by other services are not automatically valid: issuer, 
 
 ## Deploy to Cloudflare button
 
-The planned button-based setup uses two deployments in the same Cloudflare account: **Deploy SSO Broker**, followed by **Deploy Learning MCP**. These steps are for the self-hosting operator. MCP client users connect to the resulting MCP endpoint and bind their accounts; they do not deploy either Worker.
+The planned button-based setup uses two deployments in the same Cloudflare account: **Deploy SSO Broker**, followed by **Deploy Lectern**. These steps are for the self-hosting operator. MCP client users connect to the resulting MCP endpoint and bind their accounts; they do not deploy either Worker.
 
 Cloudflare provides an official README button for public GitHub and GitLab repositories. It does not deploy multiple Workers together. This project is hosted at `yunfenglong/learning-mcp` as a private repository, so it is not a public deployment template. The example below shows button syntax only and is not a working deployment link:
 
@@ -90,7 +90,7 @@ Before publishing buttons, publish the generated templates in a public repositor
 
 Deploy the private broker first. Set its supported `SSO_PROVIDERS` and required `LOGIN_ORIGINS`, enable Browser Run for the `BROWSER` binding, and supply `BROKER_CREDENTIALS_KEY` and `BROKER_SERVICE_TOKEN` as secrets. Keep public routes, workers.dev and preview URLs disabled. Record the deployed Worker name for the second step; the public suite reaches it through a Service Binding, so the broker needs no public URL.
 
-### Step 2: Deploy Learning MCP
+### Step 2: Deploy Lectern
 
 Deploy the public suite and point its `SSO_BROKER` Service Binding at the name from step 1. Set its public `ISSUER` and the same supported `SSO_PROVIDERS` as the broker. Supply a separate `CREDENTIALS_KEY`, the **same** `BROKER_SERVICE_TOKEN` used by the broker. Users supply Moodle and OnTrack base links on first Connect; neither Worker needs those addresses in deployment configuration.
 

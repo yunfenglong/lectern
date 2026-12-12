@@ -39,12 +39,12 @@ export async function authorize(
   )
     throw new SuiteError(
       "INVALID_SCOPE",
-      "Request supported Learning permissions.",
+      "Request supported Lectern permissions.",
     );
   if (auth.resource !== `${config.issuer}/mcp`)
     throw new SuiteError(
       "INVALID_RESOURCE",
-      "Request the Learning MCP resource.",
+      "Request the Lectern resource.",
     );
   const client = await env.OAUTH_PROVIDER.lookupClient(auth.clientId);
   if (!client) throw new SuiteError("INVALID_CLIENT", "Unknown client.");
@@ -78,7 +78,7 @@ export async function authorize(
         account:
           session.profile.name ??
           session.profile.email ??
-          "Learning MCP account",
+          "Lectern account",
         manage: auth.scope.includes(MANAGE_SCOPE),
         write: auth.scope.includes(WRITE_SCOPE),
         csrf: session.csrf,
@@ -190,7 +190,22 @@ export function renderAuthorizationPage(input: {
   nonce: string;
 }) {
   return page(
-    `<section class="authorization"><span class="eyebrow">Review client access</span><h1>Connect Learning to ${e(input.clientName)}</h1><p class="muted">Signed in as ${e(input.account)}</p><div class="auth-panel"><h2>What this client can access</h2><p>Requested data leaves this service and is received by this client. Review its privacy and AI data-use policies; revoking access cannot recall copies already received. The displayed client name is client-supplied metadata, not an endorsement.</p><p>Read your linked courses, learning materials, deadlines, grades and attendance-code evidence.</p><p>${input.manage ? "Manage your platform connections and course mappings in Learning MCP. This permission covers suite setup; platform writing requires a separate approval." : "This connection has reading permission only. Connecting platforms or changing course mappings will require an additional permission approval."}</p><p>${input.write ? "Beta write access: this client can publish posts and replies, upload and submit assignments, take quizzes, mark learning progress and chat read, send messages and change task state after you confirm an exact preview. Submissions and sequential quiz navigation can be irreversible. Attendance is never submitted." : "This client has no educational write permission. A separate learning:write approval is needed for writing."}</p><p><a href="/landing" target="_blank" rel="noopener">Review your platform connections ↗</a></p><details><summary>Client and return address</summary><dl><dt>Client ID</dt><dd>${e(input.clientId)}</dd><dt>Return address</dt><dd>${e(input.redirectUri)}</dd></dl></details>${noticeDisclosure()}<form method="post"><input type="hidden" name="csrf" value="${e(input.csrf)}"><input type="hidden" name="nonce" value="${e(input.nonce)}"><input type="hidden" name="usage_version" value="${USAGE_VERSION}"><label><input type="checkbox" name="usage_consent" value="accept" required><span>${usageLabel} <a href="#data-notice">Read the notice</a>.</span></label>${termsApproval}<label><input type="checkbox" name="consent" value="allow" required> I approve these permissions for ${e(input.clientName)}.</label><div class="actions"><button name="action" value="allow">Allow access</button><button class="secondary" name="action" value="deny" formnovalidate>Cancel</button></div></form></div></section>`,
+    `<section class="authorization">
+      <h1>Connect Lectern to ${e(input.clientName)}</h1><p class="muted">Signed in as ${e(input.account)}</p>
+      <div class="auth-panel">
+        <h2>Requested permissions</h2>
+        <p>Requested data is shared with this client. Review its privacy and AI data-use policies. Revoking access stops future requests, and the client may retain copies already received.</p>
+        <dl class="permission-list">
+          <div><dt>Read learning data</dt><dd>Linked courses, learning materials, deadlines, grades and attendance-code evidence.</dd></div>
+          <div><dt>Manage connections · ${input.manage ? "Requested" : "Unavailable with this grant"}</dt><dd>${input.manage ? "This permission covers suite setup, including platform connections and course mappings." : "This grant has reading permission only. Connecting platforms or changing course mappings requires additional approval."}</dd></div>
+          <div><dt>Educational writes · ${input.write ? "Requested" : "Unavailable with this grant"}</dt><dd>${input.write ? "Publish posts and replies, upload and submit assignments, take quizzes, mark learning progress and chat read, send messages and change task state after you confirm an exact preview. Submissions and sequential quiz navigation can be irreversible. Attendance is never submitted." : "Writing requires a separate learning:write approval."}</dd></div>
+        </dl>
+        <p><a href="/landing" target="_blank" rel="noopener">Review your platform connections ↗</a></p>
+        <details><summary>Client identity and return address</summary><p class="muted">The client supplies its display name. Verify the client identity and return address before granting access.</p><dl><dt>Client ID</dt><dd>${e(input.clientId)}</dd><dt>Return address</dt><dd>${e(input.redirectUri)}</dd></dl></details>
+        ${noticeDisclosure()}
+        <form method="post"><input type="hidden" name="csrf" value="${e(input.csrf)}"><input type="hidden" name="nonce" value="${e(input.nonce)}"><input type="hidden" name="usage_version" value="${USAGE_VERSION}"><label><input type="checkbox" name="usage_consent" value="accept" required><span>${usageLabel} <a href="#data-notice">Read the notice</a>.</span></label>${termsApproval}<label><input type="checkbox" name="consent" value="allow" required> I approve these permissions for ${e(input.clientName)}.</label><div class="actions"><button name="action" value="allow">Allow access</button><button class="secondary" name="action" value="deny" formnovalidate>Cancel</button></div></form>
+      </div>
+    </section>`,
     "Review client access",
   );
 }

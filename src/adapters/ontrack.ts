@@ -27,7 +27,7 @@ export class OnTrackAdapter {
     if (actual !== unit.ontrack_unit_id)
       throw new SuiteError(
         "ENTITY_NOT_ALLOWED",
-        "The OnTrack unit does not match this Learning unit.",
+        "The OnTrack unit does not match this Lectern unit.",
         403,
       );
     return result;

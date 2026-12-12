@@ -1,6 +1,6 @@
 # Domain context
 
-Learning MCP Suite is a cloud MCP service for OAuth-capable MCP clients. It runs entirely on Cloudflare: one public suite Worker and one private broker Worker. pnpm owns its package and lockfile.
+Lectern is a cloud MCP service for OAuth-capable MCP clients. It runs entirely on Cloudflare: one public suite Worker and one private broker Worker. pnpm owns its package and lockfile.
 
 A **suite user** is identified by a verified identity anchor. Provider sign-in uses the provider type, configured HTTPS origin and stable authenticated user ID; the first provider adapter supports Okta. Ed sign-in uses the verified Ed user ID. Platform-based sign-in has been removed. Existing platform-anchored records remain isolated; provider sign-in creates a separate account and does not merge identities. OAuth grants, notice acceptance, credentials, platform sessions and course mappings are isolated from other users. The private broker can reuse that user's saved SSO across configured platforms. No independent OIDC application is required; future sign-ins must use the same identity anchor.
 

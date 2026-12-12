@@ -1,3 +1,4 @@
+import type { BrowserSession, Device } from "./login.ts";
 import { z } from "zod";
 import { SuiteError } from "../errors.ts";
 import {
@@ -17,6 +18,11 @@ import { USAGE_VERSION, type UsageAcceptance } from "../domain/usage.ts";
 export const READ_SCOPE = "learning:read",
   MANAGE_SCOPE = "learning:bindings",
   WRITE_SCOPE = "learning:write";
+interface SessionIndex {
+  key: string;
+  expires_at: number;
+}
+
 export interface Store {
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
@@ -67,8 +73,7 @@ export class AccountStore {
   }
   async profile(): Promise<Profile> {
     const v = await this.store.get<Profile>("profile");
-    if (!v)
-      throw new SuiteError("LOGIN_REQUIRED", "Sign in to Learning MCP.", 401);
+    if (!v) throw new SuiteError("LOGIN_REQUIRED", "Sign in to Lectern.", 401);
     return v;
   }
   async usage(): Promise<UsageAcceptance | null> {
@@ -355,22 +360,80 @@ export class AccountStore {
     return value;
   }
   async ephemeralPut(key: string, value: unknown, expires_at: number) {
-    await this.store.put(key, {
-      expires_at,
-      record: await encrypt(this.key, `${this.account}:${key}`, value),
-    });
+    const record = await encrypt(this.key, `${this.account}:${key}`, value);
+    if (key.startsWith("session:")) {
+      const account = (value as BrowserSession).profile.id;
+      const index = `device:${account}:${await digest(key)}`;
+      await this.store.transaction(async (store) => {
+        await store.put(key, { expires_at, record, index });
+        await store.put(index, { key, expires_at });
+      });
+    } else await this.store.put(key, { expires_at, record });
     return { ok: true };
   }
   async ephemeralGet<T>(key: string, take = false): Promise<T | undefined> {
     return this.store.transaction(async (s) => {
-      const v = await s.get<{ expires_at: number; record: EncryptedRecord }>(
-        key,
-      );
+      const v = await s.get<{
+        expires_at: number;
+        record: EncryptedRecord;
+        index?: string;
+      }>(key);
       if (!v) return undefined;
-      if (take || v.expires_at <= this.now()) await s.delete(key);
-      return v.expires_at > this.now()
-        ? decrypt<T>(this.key, `${this.account}:${key}`, v.record)
-        : undefined;
+      const expired = v.expires_at <= this.now();
+      if (take || expired) {
+        await s.delete(key);
+        if (v.index) await s.delete(v.index);
+      }
+      if (expired) return undefined;
+      const value = await decrypt<T>(
+        this.key,
+        `${this.account}:${key}`,
+        v.record,
+      );
+      // Index older seven-day sessions on first use without extending their expiry.
+      if (!take && !v.index && key.startsWith("session:")) {
+        const account = (value as BrowserSession).profile.id;
+        const index = `device:${account}:${await digest(key)}`;
+        await s.put(key, { ...v, index });
+        await s.put(index, { key, expires_at: v.expires_at });
+      }
+      return value;
+    });
+  }
+  async devices(account: string): Promise<Device[]> {
+    const prefix = `device:${account}:`;
+    const devices: Device[] = [];
+    for (const [index, entry] of await this.store.list<SessionIndex>({
+      prefix,
+    })) {
+      if (entry.expires_at <= this.now()) continue;
+      const session = await this.ephemeralGet<BrowserSession & Partial<Device>>(
+        entry.key,
+      );
+      if (session?.profile.id !== account) continue;
+      devices.push({
+        id: index.slice(prefix.length),
+        label: session.label ?? "Browser",
+        started: session.started ?? entry.expires_at - 7 * 86400_000,
+        remembered: session.remembered === true,
+        expires_at: entry.expires_at,
+      });
+    }
+    return devices.sort((a, b) => b.started - a.started);
+  }
+  async revokeDevice(account: string, id: string) {
+    const index = `device:${account}:${id}`;
+    return this.store.transaction(async (store) => {
+      const entry = await store.get<SessionIndex>(index);
+      if (!entry)
+        throw new SuiteError(
+          "SESSION_INVALID",
+          "This session is no longer available.",
+          404,
+        );
+      await store.delete(entry.key);
+      await store.delete(index);
+      return { ok: true };
     });
   }
   async cleanup(): Promise<number | undefined> {

@@ -57,7 +57,7 @@ export async function protectedMcp(
   )
     throw new SuiteError(
       "ACCESS_DENIED",
-      "Invalid Learning authorization.",
+      "Invalid Lectern authorization.",
       403,
     );
   const grant = await stateCall<Grant>(env, account, "/authorize", {
@@ -105,7 +105,7 @@ export default {
       if (url.origin !== config.issuer)
         throw new SuiteError(
           "INVALID_HOST",
-          "Use the configured Learning MCP origin.",
+          "Use the configured Lectern origin.",
           403,
         );
       if ([...url.searchParams.keys()].some(credentialKey))
@@ -126,7 +126,7 @@ export default {
             if (p === "/healthz") {
               return json({
                 ok: true,
-                service: "learning-mcp-suite",
+                service: "lectern",
                 version: "0.4.0-beta.1",
               });
             }
@@ -177,7 +177,7 @@ export default {
           } catch {
             throw new OAuthError("invalid_grant", {
               description:
-                "The Learning client authorization has expired or was revoked.",
+                "The Lectern client authorization has expired or was revoked.",
             });
           }
           return {};
@@ -185,7 +185,7 @@ export default {
         resourceMetadata: {
           resource: `${config.issuer}/mcp`,
           authorization_servers: [config.issuer],
-          resource_name: "Learning MCP",
+          resource_name: "Lectern",
         },
       });
       const response = await provider.fetch(request, env, ctx),

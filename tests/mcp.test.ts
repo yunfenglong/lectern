@@ -21,7 +21,7 @@ const adapters = () => ({
 });
 
 describe("MCP contract", () => {
-  it("advertises only read-only tools and enforces Learning unit scope", async () => {
+  it("advertises only read-only tools and enforces Lectern unit scope", async () => {
     const server = createServer(config, adapters()),
       client = new Client({ name: "test", version: "1" });
     const [left, right] = InMemoryTransport.createLinkedPair();
@@ -174,7 +174,7 @@ describe("MCP contract", () => {
       adapters(),
     );
     expect(((await initialized.json()) as any).result.serverInfo.name).toBe(
-      "learning-mcp-suite",
+      "lectern",
     );
     const tools = await handleMcp(request("tools/list"), config, adapters());
     expect(((await tools.json()) as any).result.tools).toHaveLength(

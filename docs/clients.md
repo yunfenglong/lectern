@@ -1,11 +1,11 @@
 # Connect an MCP client
 
-Learning MCP supports remote MCP over Streamable HTTP with OAuth. Use `https://YOUR_SUITE_HOST/mcp` as the server URL. The server advertises its authorization endpoints and supports client ID metadata documents, dynamic client registration, PKCE S256 and resource indicators. Credentials are entered on the service's account page, outside the chat.
+Lectern supports remote MCP over Streamable HTTP with OAuth. Use `https://YOUR_SUITE_HOST/mcp` as the server URL. The server advertises its authorization endpoints and supports client ID metadata documents, dynamic client registration, PKCE S256 and resource indicators. Credentials are entered on the service's account page, outside the chat.
 
 ## ChatGPT
 
 1. Open ChatGPT Settings → Security and login and enable Developer mode. Availability depends on the account and workspace policy.
-2. Open ChatGPT Plugins, select the plus button, and create a connection named **Learning MCP** with the server URL `https://YOUR_SUITE_HOST/mcp`.
+2. Open ChatGPT Plugins, select the plus button, and create a connection named **Lectern** with the server URL `https://YOUR_SUITE_HOST/mcp`.
 3. Use OAuth for authentication. Let the client discover the server's authorization configuration and identify or register its OAuth client; deployment secrets are not client credentials.
 4. Follow the service's sign-in page, review the data handling notice, and approve reading plus connection management (`learning:read learning:bindings`). This lets the client connect platforms and bind courses during setup. This setup permission does not authorize educational writes. This beta offers a separate `learning:write` permission; explicitly request it and review the write access notice before approving. Each mutation still requires confirmation of its exact preview. Use the same supported SSO provider account or Ed identity as any existing platform connections.
 5. Install the plugin in your personal plugins, start a new conversation with it enabled, and ask “Show my connected platforms and courses.”

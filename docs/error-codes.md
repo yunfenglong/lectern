@@ -6,7 +6,7 @@ For sign-in, `INVALID_TOTP` checks encoding and supported parameters; it cannot 
 
 | Code | Public messages |
 | --- | --- |
-| `ACCESS_DENIED` | Invalid login operation.<br>Account mismatch.<br>Client authorization is missing, expired or revoked.<br>Invalid Learning authorization. |
+| `ACCESS_DENIED` | Invalid login operation.<br>Account mismatch.<br>Client authorization is missing, expired or revoked.<br>Invalid Lectern authorization. |
 | `ACCOUNT_CHANGED` | Reconnect Ed to confirm this account.<br>Reconnect the platform to confirm this account.<br>Reconnect Moodle to confirm this account.<br>Reconnect OnTrack to confirm this account.<br>OnTrack returned conflicting account identities. Reconnect OnTrack.<br>OnTrack profile does not match the current account.<br>Renewal returned a different account. Reconnect explicitly.<br>OnTrack profile did not match the authenticated projects.<br>Sign-in identity could not be verified. |
 | `ACCOUNT_MISMATCH` | Sign in with the same account used by your MCP client, or open a new connection link. |
 | `AMBIGUOUS_UNIT` | Choose a unit key: {matches.map((unit) => unit.key).join(", ")}. |
@@ -32,7 +32,7 @@ For sign-in, `INVALID_TOTP` checks encoding and supported parameters; it cannot 
 | `ED_IDENTITY_UNVERIFIED` | Ed did not return a verified account. Sign in again with a valid Ed token. |
 | `ED_LOGIN_FAILED` | The Ed token could not be verified. Check the token and try again.<br>Ed did not return a verified account. |
 | `ED_TOKEN_REJECTED` | The Ed token could not be verified. Enter a valid token for your account. |
-| `ENTITY_NOT_ALLOWED` | The OnTrack unit does not match this Learning unit.<br>This task is not in the configured OnTrack project.<br>The requested item does not belong to this configured course.<br>This slide is not part of the selected lesson.<br>Choose one activity ID or exact name from the selected course.<br>This forum is not part of the selected course.<br>Choose one of your attempts listed by this quiz.<br>This forum is not in the selected linked courses.<br>Unknown course forum.<br>Unknown forum discussion.<br>Choose one task definition ID or exact abbreviation from this project.<br>This task is not assigned to the selected project.<br>This object does not belong to the selected course.<br>This comment is not in the selected thread.<br>No selected slide belongs to these lessons.<br>This question is not in the selected slide.<br>This activity has the wrong type for the requested write.<br>Moodle returned multiple active attempts. Check the quiz in a browser.<br>This attempt is not listed for the current user and quiz.<br>This question is not in the selected attempt.<br>Choose one task ID or exact abbreviation from this project. |
+| `ENTITY_NOT_ALLOWED` | The OnTrack unit does not match this Lectern unit.<br>This task is not in the configured OnTrack project.<br>The requested item does not belong to this configured course.<br>This slide is not part of the selected lesson.<br>Choose one activity ID or exact name from the selected course.<br>This forum is not part of the selected course.<br>Choose one of your attempts listed by this quiz.<br>This forum is not in the selected linked courses.<br>Unknown course forum.<br>Unknown forum discussion.<br>Choose one task definition ID or exact abbreviation from this project.<br>This task is not assigned to the selected project.<br>This object does not belong to the selected course.<br>This comment is not in the selected thread.<br>No selected slide belongs to these lessons.<br>This question is not in the selected slide.<br>This activity has the wrong type for the requested write.<br>Moodle returned multiple active attempts. Check the quiz in a browser.<br>This attempt is not listed for the current user and quiz.<br>This question is not in the selected attempt.<br>Choose one task ID or exact abbreviation from this project. |
 | `FILE_CONTAINS_CREDENTIALS` | This file contains credential material and cannot be returned.<br>This image contains credential material. |
 | `FILE_INCOMPLETE` | The platform returned an incomplete file. Retry the download.<br>The platform returned only part of this file. Retry the download. |
 | `FILE_LINK_INVALID` | This file link is invalid or has expired. |
@@ -53,7 +53,7 @@ For sign-in, `INVALID_TOTP` checks encoding and supported parameters; it cannot 
 | `INVALID_CONSENT` | Open the consent page again.<br>This consent belongs to another request or browser.<br>Consent has already been consumed. |
 | `INVALID_DATE` | Use a valid calendar date in YYYY-MM-DD format. |
 | `INVALID_DESTINATION` | Use a configured HTTPS service. |
-| `INVALID_HOST` | Use the configured Learning MCP origin. |
+| `INVALID_HOST` | Use the configured Lectern origin. |
 | `INVALID_INPUT` | Use canonical base64.<br>Choose distinct staged files.<br>Choose a linked course.<br>Provide exactly one lesson_id or thread_id.<br>Provide exactly one thread_id or course-local number.<br>Provide exactly one task_definition_id or task abbreviation.<br>One or more request fields are missing or invalid. Check the form and try again.<br>Text extraction is not available for this file type.<br>The selected page is outside this file.<br>Select one course when choosing an activity or section.<br>Choose section or section_id, not both.<br>The selected page is outside this task sheet.<br>Provide {label}.<br>Choose exactly one thread_id or course-local number.<br>Choose lesson IDs or query/all selection, not both.<br>Provide lesson_ids, queries, or all: true.<br>Choose distinct lesson IDs.<br>This question accepts exactly one choice.<br>Choose distinct valid answer indexes.<br>Choose a valid page; a sequential quiz can only advance one page.<br>Answer the current page before confirming a separate page advance.<br>Provide one staged file for each upload requirement, in the displayed order. |
 | `INVALID_LOGIN_FORM` | The sign-in form is invalid. Open the sign-in page again. |
 | `INVALID_MFA_METHOD` | Select a verification method offered on the sign-in page. |
@@ -61,15 +61,15 @@ For sign-in, `INVALID_TOTP` checks encoding and supported parameters; it cannot 
 | `INVALID_OTP` | Enter a current verification code containing 6 to 8 digits. One-time codes are not saved.<br>Enter a current verification code containing 6 to 8 digits. |
 | `INVALID_PASSWORD` | Enter a valid password (1 to 1000 characters). |
 | `INVALID_PROVIDER` | Enter the public HTTPS base link of your supported SSO provider. |
-| `INVALID_RESOURCE` | Request the Learning MCP resource. |
+| `INVALID_RESOURCE` | Request the Lectern resource. |
 | `INVALID_RETURN` | Invalid sign-in return address. |
-| `INVALID_SCOPE` | Unsupported permission.<br>Request supported Learning permissions. |
+| `INVALID_SCOPE` | Unsupported permission.<br>Request supported Lectern permissions. |
 | `INVALID_TOKEN` | Enter a valid platform token on the account page. |
 | `INVALID_TOTP` | Use a valid Base32 TOTP secret or otpauth://totp URI, not a current code.<br>Use a valid Base32 TOTP secret or otpauth://totp URI. Do not enter a current verification code. |
 | `INVALID_USERNAME` | Enter a valid SSO username (1 to 200 characters). |
 | `LOGIN_FAILED` | Sign-in belongs to another browser or has expired.<br>Start a new sign-in. |
 | `LOGIN_METHOD_REMOVED` | Platform sign-in has been removed. Sign in with your SSO provider or Ed API token. |
-| `LOGIN_REQUIRED` | Sign in to Learning MCP.<br>Start sign-in again. |
+| `LOGIN_REQUIRED` | Sign in to Lectern.<br>Start sign-in again. |
 | `METHOD_NOT_ALLOWED` | Use POST.<br>Use GET or POST.<br>Use GET. |
 | `MFA_ATTEMPTS_EXCEEDED` | Verification stopped after 3 errors. Start a new sign-in and check your secret or use another available method. |
 | `MFA_CODE_REJECTED` | The provider did not accept this code. It may be incorrect, expired or already used. Enter a fresh code for the selected method. |
@@ -89,8 +89,8 @@ For sign-in, `INVALID_TOTP` checks encoding and supported parameters; it cannot 
 | `PLATFORM_UNAVAILABLE` | This platform is not configured.<br>The {platform} read failed. Check its connection. |
 | `QUERY_CREDENTIAL` | Credentials must not appear in request URLs. |
 | `RESOURCE_ORIGIN_NOT_ALLOWED` | This Ed file destination is outside the configured RESOURCE_ORIGINS rules.<br>This Moodle file destination is outside the configured RESOURCE_ORIGINS rules. |
-| `SESSION_INVALID` | OnTrack did not return a valid renewed session.<br>OnTrack sign-in did not provide a usable refresh cookie. Reconnect the platform.<br>Moodle could not verify this session.<br>Moodle did not return an authenticated account.<br>Moodle removed its session cookie. Reconnect the platform.<br>The OnTrack access token has expired. Reconnect the platform.<br>OnTrack did not validate this account.<br>The platform session could not be verified. Sign in to the platform and try again. |
-| `SITE_NOT_ALLOWED` | The authenticated Moodle site does not match your saved base link.<br>Credentials cannot be sent to file resource origins.<br>Platform requests must stay on the configured Learning site.<br>File transfers require a public HTTPS destination without URL credentials.<br>Only a file returned by this course on its saved Moodle site can be downloaded. |
+| `SESSION_INVALID` | This session is no longer available.<br>OnTrack did not return a valid renewed session.<br>OnTrack sign-in did not provide a usable refresh cookie. Reconnect the platform.<br>Moodle could not verify this session.<br>Moodle did not return an authenticated account.<br>Moodle removed its session cookie. Reconnect the platform.<br>The OnTrack access token has expired. Reconnect the platform.<br>OnTrack did not validate this account.<br>The platform session could not be verified. Sign in to the platform and try again. |
+| `SITE_NOT_ALLOWED` | The authenticated Moodle site does not match your saved base link.<br>Credentials cannot be sent to file resource origins.<br>Platform requests must stay on the configured Lectern site.<br>File transfers require a public HTTPS destination without URL credentials.<br>Only a file returned by this course on its saved Moodle site can be downloaded. |
 | `SSO_ACCOUNT_CHANGED` | Disconnect Moodle and OnTrack before connecting a different SSO account. |
 | `SSO_CREDENTIAL_DESTINATION` | Verification can only be completed at your supported identity provider.<br>SSO credentials can only be entered at your supported identity provider. Check the platform base link. |
 | `SSO_CREDENTIALS_REJECTED` | The provider did not accept the username or password, or has blocked sign-in. Check your account details before trying again. |
@@ -105,7 +105,7 @@ For sign-in, `INVALID_TOTP` checks encoding and supported parameters; it cannot 
 | `STATEMENT_ACCEPTANCE_REQUIRED` | Review the declaration and prepare a preview with accept_statement: true. |
 | `TOOL_NOT_ALLOWED` | Unsupported beta write.<br>Client platform mismatch.<br>Only approved platform reads are available.<br>This beta write is not supported.<br>Unhandled read operation: {operation}<br>Unknown Ed write.<br>Unknown Moodle write.<br>Unknown OnTrack write. |
 | `UNAUTHORIZED` | Administrator authentication required.<br>Private broker authentication required. |
-| `UNIT_NOT_ALLOWED` | This unit is not in the Learning course registry.<br>This course binding changed. Prepare a fresh preview.<br>Bind this OnTrack project first. |
+| `UNIT_NOT_ALLOWED` | This unit is not in the Lectern course registry.<br>This course binding changed. Prepare a fresh preview.<br>Bind this OnTrack project first. |
 | `UPLOAD_HASH_MISMATCH` | The staged file does not match its SHA-256. |
 | `UPLOAD_INCOMPLETE` | Upload all file bytes before using this file.<br>Upload all file bytes before finishing.<br>Finish this upload before preparing a write. |
 | `UPLOAD_LIMIT` | Finish or cancel existing uploads before staging more files.<br>A write is limited to 16 MiB of staged files. |

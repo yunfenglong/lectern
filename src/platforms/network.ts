@@ -92,7 +92,7 @@ function scopedFetch(
     )
       throw new SuiteError(
         "SITE_NOT_ALLOWED",
-        "Platform requests must stay on the configured Learning site.",
+        "Platform requests must stay on the configured Lectern site.",
         403,
       );
     const response = await fetchImpl(input, {

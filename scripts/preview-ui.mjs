@@ -170,7 +170,27 @@ const env = {
           case "/units":
             return Response.json({ units: sampleUnits });
           case "/discovery/get":
-            return Response.json(sampleDiscovery);
+            return Response.json({
+              ...sampleDiscovery,
+              expires_at: Math.ceil(Date.now() / 600000) * 600000,
+            });
+          case "/devices":
+            return Response.json([
+              {
+                id: await digest(sessionKey),
+                label: "Safari on macOS",
+                started: Date.now() - 3600000,
+                remembered: true,
+                expires_at: Date.now() + 30 * 86400000 - 3600000,
+              },
+              {
+                id: "c".repeat(64),
+                label: "Chrome on Android",
+                started: Date.now() - 86400000,
+                remembered: false,
+                expires_at: Date.now() + 6 * 86400000,
+              },
+            ]);
           case "/grants":
             return Response.json({ grants: sampleGrants });
           case "/connection/get":
@@ -203,7 +223,7 @@ const routes = [
   ["/preview/empty", "Empty workspace"],
   ["/preview/permissions", "Client access"],
 ];
-function previewDocument(source, current) {
+function previewDocument(source, current, simulated) {
   const document = parse(source);
   // Credential fields contain only fixtures and cannot receive real credentials.
   const values = {
@@ -220,19 +240,53 @@ function previewDocument(source, current) {
       input.setAttribute("value", values[input.getAttribute("name")]);
       input.setAttribute("readonly", "");
     }
-  const nav = `<aside aria-label="Preview navigation" style="padding:8px 3vw;background:#eee9df;border-bottom:1px solid #d9d2c5;font:12px/1.5 system-ui;display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px"><strong>Design preview</strong><span style="color:#6d685f">Sample data · no account changes</span><nav style="display:flex;flex-wrap:wrap;gap:6px 16px">${routes.map(([url, title]) => `<a href="${url}"${url === current ? ' aria-current="page" style="font-weight:700"' : ""}>${title}</a>`).join("")}</nav></aside>`;
+  if (current === "/login") {
+    document
+      .querySelector('input[name="platform"][value="ed"]')
+      ?.parentNode.setAttribute("action", "/preview/ed-sign-in");
+  } else if (current === "/preview/mfa" || current === "/preview/mfa-error") {
+    document
+      .querySelector("form.cancel")
+      ?.setAttribute("action", "/preview/cancel-sign-in");
+  }
+  if (simulated === "discover")
+    document.querySelector(".course-mapping details")?.setAttribute("open", "");
+  if (simulated) {
+    document
+      .querySelector(".workspace-content")
+      ?.insertAdjacentHTML(
+        "afterbegin",
+        '<p class="feedback" role="status">Preview complete. Sample records stay unchanged.</p>',
+      );
+  }
+  const nav = `<aside aria-label="Preview navigation" style="padding:8px 3vw;background:var(--surface-2);border-bottom:1px solid var(--line);font:12px/1.5 system-ui;"><details style="margin:0"><summary style="font-size:12px;min-height:24px">Design preview · ${routes.find(([url]) => url === current)?.[1] ?? "Landing"} <span style="color:var(--muted)">Sample data · no account changes</span></summary><nav style="display:flex;flex-wrap:wrap;gap:6px 16px">${routes.map(([url, title]) => `<a href="${url}"${url === current ? ' aria-current="page" style="font-weight:700"' : ""}>${title}</a>`).join("")}</nav></details></aside>`;
   return document.toString().replace(/(<body[^>]*>)/, `$1${nav}`);
 }
 const port = Number(process.env.LEARNING_UI_PORT ?? 4173);
 if (!Number.isInteger(port) || port < 1024 || port > 65535)
   throw new Error("Choose a local preview port between 1024 and 65535.");
 const server = createServer(async (request, response) => {
-  const path = new URL(request.url, `http://127.0.0.1:${port}`).pathname;
+  const url = new URL(request.url, `http://127.0.0.1:${port}`);
+  const path = url.pathname;
   if (request.method === "POST") {
     // Discard the body; never parse, log, store or forward form values.
     request.resume();
+    const next = {
+      "/login": "/preview/mfa",
+      "/preview/cancel-sign-in": "/login",
+      "/account/end-session": "/preview/connections?simulated=1#sign-in",
+      "/account/logout": "/",
+      "/account/discover": "/preview/connections?simulated=discover#courses",
+      "/account/bind": "/preview/connections?simulated=1#courses",
+      "/account/unbind": "/preview/connections?simulated=1#courses",
+      "/account/revoke": "/preview/connections?simulated=1#clients",
+      "/account/forget-login": "/preview/connections?simulated=1#sign-in",
+    };
+    const fallback = path.startsWith("/account/")
+      ? "/preview/connections?simulated=1"
+      : "/preview/connections";
     response.writeHead(303, {
-      location: path === "/login" ? "/preview/mfa" : "/preview/connections",
+      location: Object.hasOwn(next, path) ? next[path] : fallback,
       "cache-control": "no-store",
     });
     response.end();
@@ -262,7 +316,7 @@ const server = createServer(async (request, response) => {
       };
       source = await (
         await landing(
-          new Request(`${issuer}/landing`, {
+          new Request(`${issuer}/landing${url.search}`, {
             headers: { cookie: `__Host-learning-session=${sessionToken}` },
           }),
           pendingEnv,
@@ -280,17 +334,29 @@ const server = createServer(async (request, response) => {
     else if (["/preview/connections", "/preview/empty"].includes(path))
       source = await (
         await landing(
-          new Request(`${issuer}/landing`, {
+          new Request(`${issuer}/landing${url.search}`, {
             headers: { cookie: `__Host-learning-session=${sessionToken}` },
           }),
           path === "/preview/empty"
             ? {
                 ...env,
+                SSO_BROKER: {
+                  fetch: async (request) =>
+                    new URL(request.url).pathname === "/v1/sign-in-metadata"
+                      ? Response.json(null)
+                      : Response.json({
+                          ...platformStatus,
+                          has_sso: false,
+                          moodle: { status: "not_connected" },
+                        }),
+                },
                 AUTH_STATE: {
                   ...env.AUTH_STATE,
                   get: () => ({
                     fetch: async (request) => {
                       const path = new URL(request.url).pathname;
+                      if (path === "/connection/get")
+                        return Response.json(null);
                       if (path === "/units")
                         return Response.json({ units: [] });
                       if (path === "/discovery/get") return Response.json(null);
@@ -348,7 +414,9 @@ const server = createServer(async (request, response) => {
         "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       "x-content-type-options": "nosniff",
     });
-    response.end(previewDocument(source, path));
+    response.end(
+      previewDocument(source, path, url.searchParams.get("simulated")),
+    );
   } catch {
     response.writeHead(500, { "content-type": "text/plain" });
     response.end("This preview page could not be rendered.");

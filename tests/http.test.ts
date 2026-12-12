@@ -64,6 +64,9 @@ async function fixture() {
             case "/ephemeral/get":
               result = (await state.ephemeralGet(v.key, v.take)) ?? null;
               break;
+            case "/devices":
+              result = await state.devices(v.owner);
+              break;
             case "/usage":
               result = await state.usage();
               break;
@@ -314,7 +317,7 @@ describe("OAuth client consent", () => {
       } as any);
       f.auth.redirectUri = "https://client.example/callback";
       const text = await (await authorize(get(), f.env, f.config)).text();
-      expect(text).toContain(`Connect Learning to ${name ?? "MCP client"}`);
+      expect(text).toContain(`Connect Lectern to ${name ?? "MCP client"}`);
       expect(text).not.toContain("ChatGPT");
       const nonce = text.match(/name="nonce" value="([a-f0-9]+)"/)![1]!;
       expect((await authorize(post(nonce), f.env, f.config)).status).toBe(302);

@@ -548,7 +548,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await runtime?.dispose();
 });
-async function login(subject: string, invalid = false) {
+async function login(subject: string, invalid = false, remember = false) {
   const started = await request("/login?return_to=%2Flanding");
   expect(started.status).toBe(200);
   const browser = started.headers.get("set-cookie")!.split(";")[0]!;
@@ -565,6 +565,7 @@ async function login(subject: string, invalid = false) {
     body: new URLSearchParams({
       nonce,
       platform: "ed",
+      ...(remember ? { remember_device: "yes" } : {}),
       token: invalid
         ? "invalid-token"
         : subject === "student-b"
@@ -734,7 +735,7 @@ async function fetchLink(url: string, method = "GET") {
   return request(`${target.pathname}${target.search}`, { method });
 }
 async function action(
-  c: Connection,
+  c: Pick<Connection, "cookie" | "csrf">,
   path: string,
   fields: Record<string, string>,
 ) {
@@ -2272,6 +2273,41 @@ describe("real workerd: client OAuth, user binding and in-Worker clients", () =>
     });
     expect(refreshed.status).toBe(400);
     expect(((await refreshed.json()) as any).error).toBe("invalid_grant");
+  });
+  it("scopes remembered browsers to the account and invalidates their cookies on sign-out", async () => {
+    const remembered = await login("student-b", false, true);
+    const ordinary = await login("student-b");
+    expect(remembered.callback.headers.get("set-cookie")).toContain(
+      "Max-Age=2592000",
+    );
+    expect(ordinary.callback.headers.get("set-cookie")).toContain(
+      "Max-Age=604800",
+    );
+    const page = await request("/landing", {
+      headers: { cookie: ordinary.cookie },
+    });
+    const document = parse(await page.text());
+    const remote = document
+      .querySelectorAll(".device-row")
+      .find((row) => row.text.includes("Remembered"));
+    const device_id = remote
+      ?.querySelector('input[name="device_id"]')
+      ?.getAttribute("value");
+    expect(device_id).toMatch(/^[a-f0-9]{64}$/);
+    const fields = { device_id: device_id! };
+    expect((await action(a, "end-session", fields)).status).toBe(404);
+    expect(
+      (await action(ordinary, "end-session", { ...fields, csrf: "invalid" }))
+        .status,
+    ).toBe(403);
+    const enter = (cookie: string) =>
+      request("/login", { headers: { cookie } });
+    expect((await enter(remembered.cookie)).status).toBe(303);
+    expect((await action(ordinary, "end-session", fields)).status).toBe(303);
+    expect((await enter(remembered.cookie)).status).toBe(200);
+    expect((await enter(ordinary.cookie)).status).toBe(303);
+    expect((await action(ordinary, "logout", {})).status).toBe(303);
+    expect((await enter(ordinary.cookie)).status).toBe(200);
   });
   it("limits unauthenticated sign-in attempts before upstream credential verification", async () => {
     let limited = false;
